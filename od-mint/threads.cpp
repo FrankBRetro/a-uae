@@ -1,9 +1,11 @@
 /* UAE.TTP: MiNT programs have no threads. What asks for one is told that there is none, and does without or stays switched off.
+ * Those that only take turns with the program are in turns.cpp.
  * Copyright (c) 2026 Francis C Bullen. SPDX-License-Identifier: GPL-2.0-or-later */
 #include "sysconfig.h"
 #include "sysdeps.h"
 #include "threaddep/thread.h"
 #include "uae.h"
+#include "turns.h"
 #include <stdlib.h>
 
 bool is_mainthread(void)
@@ -98,6 +100,10 @@ int uae_sem_trywait_delay(uae_sem_t *s, int)    /* nobody else could signal it m
 
 void uae_sem_wait(uae_sem_t *s)
 {
+    if (*s && !(*s)->signaled)
+    {
+        turns_wait(s);
+    }
     uae_sem_trywait(s);
 }
 
@@ -111,9 +117,9 @@ int uae_start_thread(const TCHAR *name, uae_thread_function, void *, uae_thread_
     return 0;
 }
 
-int uae_start_thread_fast(uae_thread_function f, void *arg, uae_thread_id *thread)
+int uae_start_thread_fast(uae_thread_function f, void *arg, uae_thread_id *thread)     /* only traps.cpp: these take turns */
 {
-    return uae_start_thread(NULL, f, arg, thread);
+    return turns_start(f, arg, thread) || uae_start_thread(NULL, f, arg, thread);
 }
 
 void uae_end_thread(uae_thread_id *)

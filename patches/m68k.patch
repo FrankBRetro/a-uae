@@ -30,6 +30,28 @@ index 8a4ce85..77796d0 100644
  	wd_init();
  }
  
+diff --git a/cfgfile.cpp b/cfgfile.cpp
+index 4bb0519..22771d1 100644
+--- a/cfgfile.cpp
++++ b/cfgfile.cpp
+@@ -5327,6 +5327,8 @@ static bool parse_geo (const TCHAR *tname, struct uaedev_config_info *uci, struc
+ 	return ret;
+ }
+ 
++extern bool side_files(const char *path);
++
+ bool get_hd_geometry (struct uaedev_config_info *uci)
+ {
+ 	TCHAR tname[MAX_DPATH];
+@@ -5347,7 +5349,7 @@ bool get_hd_geometry (struct uaedev_config_info *uci)
+ 	}
+ 	if (uci->geometry[0]) {
+ 		return parse_geo (uci->geometry, uci, NULL, false, true);
+-	} else if (uci->rootdir[0]) {
++	} else if (uci->rootdir[0] && side_files (uci->rootdir)) {
+ 		_tcscpy (tname, uci->rootdir);
+ 		_tcscat (tname, _T(".geo"));
+ 		return parse_geo (tname, uci, NULL, false, true);
 diff --git a/custom.cpp b/custom.cpp
 index 1ab06d7..3ef7af6 100644
 --- a/custom.cpp
@@ -261,8 +283,110 @@ index f578753..7cdbbd4 100644
  #endif
  #ifdef WITH_PPC
  	if (state)
+diff --git a/od-generic/fsdb_posix.cpp b/od-generic/fsdb_posix.cpp
+index 013b43c..74ad34d 100644
+--- a/od-generic/fsdb_posix.cpp
++++ b/od-generic/fsdb_posix.cpp
+@@ -173,9 +173,10 @@ static bool raw_time(const char *name, mytimeval *tv)
+ #endif
+     return true;
+ }
++extern bool side_files(const char *path);
+ int fsdb_posix_read(const char *name, fsdb_posix_info *info)
+ {
+-    if (!currprefs.filesys_custom_uaefsdb)
++    if (!currprefs.filesys_custom_uaefsdb || !side_files(name))
+ 	return 0;
+     std::string path = std::string(name) + ".uaem";
+     FILE *f = fopen(path.c_str(), "rb");
+@@ -246,7 +247,7 @@ int fsdb_posix_read(const char *name, fsdb_posix_info *info)
+ }
+ int fsdb_posix_write(const char *name, const fsdb_posix_info &info)
+ {
+-    if (!currprefs.filesys_custom_uaefsdb)
++    if (!currprefs.filesys_custom_uaefsdb || !side_files(name))
+ 	return 0;
+     fsdb_posix_info previous;
+     int exists = fsdb_posix_read(name, &previous);
+diff --git a/od-generic/mman.cpp b/od-generic/mman.cpp
+index 6dd5297..6bb3388 100644
+--- a/od-generic/mman.cpp
++++ b/od-generic/mman.cpp
+@@ -227,6 +227,10 @@ bool preinit_shm (void)
+ 	} else {
+ 		max_z3fastmem = natmem_size;
+ 	}
++#ifdef UAE_ONE_FLOW
++	// no JIT: memory of Zorro III cards is malloc'ed on its own, not in the reserved area
++	max_z3fastmem = 0x10000000;
++#endif
+ 	max_physmem = natmem_size;
+ 	write_log (_T("MMAN: Reserved %p-%p (0x%zx %zuM)\n"),
+ 			   natmem_reserved, natmem_reserved + natmem_reserved_size,
+@@ -375,6 +379,9 @@ static int doinit_shm (void)
+ 		}
+ 	}
+ 
++#ifdef UAE_ONE_FLOW
++	start_rtg = 0;
++#endif
+ 	// rtg outside of natmem?
+ 	if (start_rtg > 0 && start_rtg < 0xffffffff && end_rtg > natmem_reserved_size) {
+ 		if (jit_direct_compatible_memory) {
+diff --git a/od-unix/config.cpp b/od-unix/config.cpp
+index a7cbe03..e305899 100644
+--- a/od-unix/config.cpp
++++ b/od-unix/config.cpp
+@@ -546,7 +546,13 @@ void target_default_options(struct uae_prefs *p, int type)
+     }
+     unix_romscan_mark_dirty();
+     p->rtg_dacswitch = true;
++#ifdef UAE_ONE_FLOW
++    p->rtg_hardwaresprite = false;              // only what has changed is drawn again: the pointer has to be in the card's memory
++    p->rtg_multithread = false;
++    p->input_tablet = TABLET_MOUSEHACK;         // the Amiga's pointer is where the window's is
++#else
+     p->rtg_hardwaresprite = true;
++#endif
+     p->host_rtgvblankrate = 0;
+     p->host_samplersoundcard = -1;
+     p->host_midioutdev = -2;
+diff --git a/od-unix/filesys_host.cpp b/od-unix/filesys_host.cpp
+index 5b69d34..407396b 100644
+--- a/od-unix/filesys_host.cpp
++++ b/od-unix/filesys_host.cpp
+@@ -112,6 +112,7 @@ int my_readdir(my_opendir_s *mod, TCHAR *name)
+     }
+ }
+ 
++extern bool side_files(const char *path);
+ int my_rmdir(const TCHAR *name)
+ {
+     DIR *dir = opendir(name);
+@@ -127,18 +128,19 @@ int my_rmdir(const TCHAR *name)
+     if (!empty) { errno = ENOTEMPTY; return -1; }
+     for (const auto &path : metadata) if (unlink(path.c_str())) return -1;
+     int ret = rmdir(name);
+-    if (!ret) unlink((std::string(name) + ".uaem").c_str());
++    if (!ret && side_files(name)) unlink((std::string(name) + ".uaem").c_str());
+     return ret;
+ }
+ int my_mkdir(const TCHAR *name) { return mkdir(name, 0777); }
+ int my_unlink(const TCHAR *name, bool)
+ {
+     int ret = unlink(name);
+-    if (!ret) unlink((std::string(name) + ".uaem").c_str());
++    if (!ret && side_files(name)) unlink((std::string(name) + ".uaem").c_str());
+     return ret;
+ }
+ int my_rename(const TCHAR *oldname, const TCHAR *newname)
+ {
++    if (!side_files(newname)) return rename(oldname, newname) ? -1 : 0;
+     std::string oldmeta = std::string(oldname) + ".uaem";
+     std::string newmeta = std::string(newname) + ".uaem";
+     bool hasmeta = access(oldmeta.c_str(), F_OK) == 0;
 diff --git a/od-unix/graphics.cpp b/od-unix/graphics.cpp
-index 9947d90..b5d9438 100644
+index 9947d90..c803a1b 100644
 --- a/od-unix/graphics.cpp
 +++ b/od-unix/graphics.cpp
 @@ -34,6 +34,7 @@
@@ -273,7 +397,47 @@ index 9947d90..b5d9438 100644
  extern int pause_emulation;
  int p96syncrate = 312;
  int p96refresh_active;
-@@ -1024,6 +1025,9 @@ static bool unix_rtg_start_render_thread_locked(void)
+@@ -53,6 +54,10 @@ struct picasso_vidbuf_description picasso_vidinfo[MAX_AMIGAMONITORS];
+ static bool unix_graphics_initialized;
+ static bool unix_video_debug;
+ static bool unix_rtg_render_has_output[MAX_AMIGAMONITORS];
++#ifdef UAE_ONE_FLOW
++// The lines that show_screen has to draw. A graphics card's are known; the chipset's picture is always all of it.
++int unix_changed_first = 0, unix_changed_last = 0x7fffffff;
++#endif
+ static void unix_rtg_stop_render_thread(void);
+ 
+ enum {
+@@ -93,9 +98,13 @@ static int unix_picasso_bytes_per_pixel(RGBFTYPE rgbfmt)
+ 
+ static uae_u16 unix_picasso_load_host_u16(const uae_u8 *src)
+ {
++#ifdef WORDS_BIGENDIAN
++    return (uae_u16)(src[0] | src[1] << 8);     // the tables of alloc_colors_picasso are for little-endian hosts
++#else
+     uae_u16 value;
+     memcpy(&value, src, sizeof value);
+     return value;
++#endif
+ }
+ 
+ static void unix_init_colors(void)
+@@ -579,6 +588,14 @@ void show_screen(int monid, int)
+     frame.filter_index = adisplays[monid].gf_index;
+     frame.monitor_id = monid;
+     frame.source_x = frame.source_y = frame.source_w = frame.source_h = 0.0f;
++#ifdef UAE_ONE_FLOW
++    if (!adisplays[monid].picasso_on) {
++        unix_changed_first = 0;
++        unix_changed_last = 0x7fffffff;
++    } else if (unix_changed_last < unix_changed_first) {
++        return;                                 // nothing has changed
++    }
++#endif
+     if (!adisplays[monid].picasso_on) {
+         frame.source_x = unix_native_source[monid].x;
+         frame.source_y = unix_native_source[monid].y;
+@@ -1024,6 +1041,9 @@ static bool unix_rtg_start_render_thread_locked(void)
      if (unix_rtg_render_thread.joinable()) {
          return true;
      }
@@ -283,7 +447,7 @@ index 9947d90..b5d9438 100644
      try {
          unix_rtg_render_stop = false;
          unix_rtg_render_thread = std::thread(unix_rtg_render_worker);
-@@ -1031,6 +1035,7 @@ static bool unix_rtg_start_render_thread_locked(void)
+@@ -1031,6 +1051,7 @@ static bool unix_rtg_start_render_thread_locked(void)
          return false;
      }
      return true;
@@ -291,7 +455,110 @@ index 9947d90..b5d9438 100644
  }
  
  static void unix_rtg_stop_render_thread(void)
-@@ -1284,7 +1289,7 @@ static void unix_picasso_render(int monid)
+@@ -1194,6 +1215,81 @@ static bool unix_picasso_scanout_offset(uae_u32 pan, int split, int y,
+     return true;
+ }
+ 
++#ifdef UAE_ONE_FLOW
++
++// Converts only the lines whose memory was written to since the last time
++static void unix_picasso_render_changed(struct picasso96_state_struct *state, struct picasso_vidbuf_description *pvidinfo,
++    struct vidbuffer *vb, addrbank *bank, uae_u32 offset, int bpp)
++{
++    static uae_u32 clut[256], was_offset;
++    static uae_u8 *was_mem, *rows;
++    static int was_w, was_h, was_pitch, was_format = -1, table = -1, room;
++    const int w = state->Width, h = state->Height, pitch = state->BytesPerRow, format = state->RGBFormat;
++    uae_u8 **pages, *start;
++    int first = -1, last = -1;
++    const int n = picasso_getwritewatch(0, 0, &pages, &start);
++    bool all = n < 0 || pvidinfo->full_refresh || w != was_w || h != was_h || pitch != was_pitch || format != was_format ||
++        offset != was_offset || vb->bufmem != was_mem || (bpp == 1 && memcmp(clut, pvidinfo->clut, sizeof clut));
++    pvidinfo->full_refresh = 0;
++    if (bpp == 2 && table != format) {
++        alloc_colors_picasso(8, 8, 8, 16, 8, 0, format, p96_rgbx16);
++        table = format;
++    }
++    if (h > room) {
++        xfree(rows);
++        rows = xmalloc(uae_u8, h);
++        room = rows ? h : 0;
++    }
++    if (!rows) {
++        return;
++    }
++    memset(rows, all, h);
++    for (int i = 0; i < n && !all; i++) {
++        const int at = (int)(pages[i] - bank->baseaddr) - (int)offset;
++        int y = at < 0 ? 0 : at / pitch, end = at + 4095 < 0 ? -1 : (at + 4095) / pitch;
++        for (end = end < h ? end : h - 1; y <= end; y++) {
++            rows[y] = 1;
++        }
++    }
++    for (int y = 0; y < h; y++) {
++        if (rows[y]) {
++            const uae_u8 *src = bank->baseaddr + offset + (size_t)y * pitch;
++            uae_u8 *dst = vb->bufmem + (size_t)y * vb->rowbytes;
++            if (bpp == 1) {
++                const uae_u32 *colour = pvidinfo->clut;
++                uae_u32 *d = (uae_u32 *)dst;
++                for (int x = w; x > 0; x--) {
++                    *d++ = colour[*src++];
++                }
++#ifdef WORDS_BIGENDIAN
++            } else if (format == RGBFB_B8G8R8A8) {
++                const uae_u32 *s = (const uae_u32 *)src;
++                uae_u32 *d = (uae_u32 *)dst;
++                for (int x = w; x > 0; x--) {
++                    *d++ = __builtin_bswap32(*s++);
++                }
++            } else if (format == RGBFB_A8R8G8B8) {
++                memcpy(dst, src, w * 4);
++#endif
++            } else {
++                unix_picasso_render_pixels(src, w, 1, pitch, bpp, (RGBFTYPE)format, pvidinfo->clut, dst, vb->rowbytes);
++            }
++            first = first < 0 ? y : first;
++            last = y;
++        }
++    }
++    unix_changed_first = first < 0 ? 0 : first;
++    unix_changed_last = last;                   // -1: nothing
++    was_w = w;
++    was_h = h;
++    was_pitch = pitch;
++    was_format = format;
++    was_offset = offset;
++    was_mem = vb->bufmem;
++    memcpy(clut, pvidinfo->clut, sizeof clut);
++}
++#endif
++
+ static void unix_picasso_render(int monid)
+ {
+     if (monid < 0 || monid >= MAX_AMIGAMONITORS || !unix_picasso_ensure_buffer(monid)) {
+@@ -1221,9 +1317,19 @@ static void unix_picasso_render(int monid)
+         return;
+     }
+ 
+-    alloc_colors_picasso(8, 8, 8, 16, 8, 0, (RGBFTYPE)state->RGBFormat, p96_rgbx16);
+     const unix_rtg_overlay_state *overlay = unix_rtg_get_overlay(monid);
+     const uae_u8 *overlay_src = unix_picasso_overlay_source(overlay, bank);
++#ifdef UAE_ONE_FLOW
++    if (pvidinfo->splitypos < 0 && !overlay_src) {
++        unix_picasso_render_changed(state, pvidinfo, vb, bank, offset, srcpixbytes);
++        unix_rtg_render_has_output[monid] = true;
++        return;
++    }
++    unix_changed_first = 0;
++    unix_changed_last = 0x7fffffff;
++    pvidinfo->full_refresh = 1;                 // for the time after the film
++#endif
++    alloc_colors_picasso(8, 8, 8, 16, 8, 0, (RGBFTYPE)state->RGBFormat, p96_rgbx16);
+     if (pvidinfo->splitypos >= 0 || overlay_src) {
+         // Drain old frames before composing split screens or live overlay memory.
+         if (unix_rtg_render_thread.joinable()) {
+@@ -1284,7 +1390,7 @@ static void unix_picasso_render(int monid)
          return;
      }
      const uae_u8 *srcbase = bank->baseaddr + offset;

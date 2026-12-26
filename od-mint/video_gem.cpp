@@ -24,6 +24,7 @@ static short our_vdi, window = -1, planes, app = -1, desk_x, desk_y, desk_w, des
 static short in_x, in_y, in_w, in_h;            /* the inside of the window */
 static bool quit, front, sprint;
 static struct view view;                        /* what part of it */
+static int pan_x, pan_y;                        /* and how much of that is left of and above the window, if it is bigger than the screen */
 static struct unix_video_frame last;            /* what is shown: its memory stays where it is */
 static uae_u8 *room;                            /* one picture in the screen's own form */
 static size_t room_size;
@@ -289,6 +290,17 @@ static bool as_screen(MFDB *m)
     return true;
 }
 
+/* where the view begins on the screen */
+static int view_left(void)
+{
+    return view.w > in_w ? in_x - pan_x : in_x + (in_w - view.w) / 2;
+}
+
+static int view_top(void)
+{
+    return view.h > in_h ? in_y - pan_y : in_y + (in_h - view.h) / 2;
+}
+
 static void draw(short ax, short ay, short aw, short ah, bool all)              /* what is visible of this part. all: the borders too */
 {
     MFDB from, screen;
@@ -301,8 +313,8 @@ static void draw(short ax, short ay, short aw, short ah, bool all)              
     }
     there = last.pixels && as_screen(&from);
     memset(&screen, 0, sizeof screen);
-    left = in_x + (in_w - view.w) / 2;          /* less than in_x if the picture is too big: then its middle is shown */
-    top = in_y + (in_h - view.h) / 2;
+    left = view_left();
+    top = view_top();
     wind_update(BEG_UPDATE);
     v_hide_c(our_vdi);
     wind_get(window, WF_FIRSTXYWH, &x, &y, &w, &h);
@@ -447,6 +459,19 @@ static void pointer(bool hide)
     }
 }
 
+/* If the picture is bigger than the window, it moves with the pointer: at the window's edge one sees the picture's */
+static void pan(int x, int y)
+{
+    int px = view.w > in_w && in_w > 1 ? (long)x * (view.w - in_w) / (in_w - 1) : 0;
+    int py = view.h > in_h && in_h > 1 ? (long)y * (view.h - in_h) / (in_h - 1) : 0;
+    if (px != pan_x || py != pan_y)
+    {
+        pan_x = px;
+        pan_y = py;
+        draw(in_x, in_y, in_w, in_h, false);
+    }
+}
+
 static void mouse(void)
 {
     short x, y, b, k;
@@ -454,9 +479,10 @@ static void mouse(void)
     graf_mkstate(&x, &y, &b, &k);
     here = front && x >= in_x && y >= in_y && x < in_x + in_w && y < in_y + in_h;
     pointer(here);
-    if (here && mouse_known)
+    if (here && (!mouse_known || x != mouse_x || y != mouse_y))
     {
-        unix_input_mouse_motion(x - mouse_x, y - mouse_y);
+        pan(x - in_x, y - in_y);
+        view_pointer(&view, x - view_left(), y - view_top(), mouse_known);
     }
     if (here || buttons)
     {
@@ -568,7 +594,14 @@ void unix_video_present(const struct unix_video_frame *frame)
             fit();
         }
     }
-    draw(in_x, in_y, in_w, in_h, other);
+    if (other || unix_changed_last >= last.height)
+    {
+        draw(in_x, in_y, in_w, in_h, other);
+    }
+    else                                        /* a graphics card: only the lines that have changed */
+    {
+        draw(in_x, view_top() + unix_changed_first - view.y, in_w, unix_changed_last - unix_changed_first + 1, false);
+    }
 }
 
 void unix_video_set_title(const TCHAR *title)

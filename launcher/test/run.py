@@ -80,9 +80,18 @@ class Tests(unittest.TestCase):
 
     def test_settings(self):
         self.setup(); os.mkdir(os.path.join(self.d, 'HD'))
-        self.run_('idle\nclicktext Games\nkey ^N\nidle\nkey Esc\ntype My Amiga\nclicktext Sound\nclicktext Fast disk\nkey Return\nidle\nexpect My Amiga\nkey ^Q\n')
-        t = self.get('AMIGA1.UAE'); self.assertIn('amiga name=My Amiga', t); self.assertIn('sound_output=none', t); self.assertIn('floppy_speed=800', t); self.assertIn('joyport1=kbd1', t); self.assertIn('cpu_compatible=true', t)
+        self.run_('idle\nclicktext Games\nkey ^N\nidle\nkey Esc\ntype My Amiga\nclicktext Sound\nclicktext Fast disk\nclicktext Graphics card\nshot c.ppm\nkey Return\nidle\nexpect My Amiga\nkey ^Q\n')
+        t = self.get('AMIGA1.UAE'); self.assertIn('amiga name=My Amiga', t); self.assertIn('sound_output=none', t); self.assertIn('floppy_speed=800', t); self.assertIn('joyport1=kbd1', t); self.assertIn('cpu_compatible=true', t); self.assertIn('gfxcard_size=16\ngfxcard_type=ZorroIII\n', t)
         self.put('AMIGA1.UAE', t + '; amiga drive=HD\n'); self.run_('', 'C:\\AMIGA1.UAE'); self.assertEqual(self.run_cfg()['filesystem2'], 'rw,DH0:Harddisk:/dev/c/HD,0')
+
+    def test_twice(self):                       # a second double click does nothing while the first Amiga is coming; one that runs is asked about
+        self.setup(); out = self.run_('idle\nclicktext Workbench 1.3 2\nidle\nexpect Starting Workbench 1.3\nshot a.ppm\nclicktext Workbench 1.3 2\nidle\nkey ^R\nidle\nkey ^Q\n')
+        self.assertEqual(out.count('SHEL_WRITE 1'), 1, out)
+        out = self.run_('idle\nclicktext Workbench 3.1 2\nidle\nexpect running already\nshot b.ppm\nclicktext No\nidle\nkey ^Q\n', EMU_RUNS='UAE'); self.assertNotIn('SHEL_WRITE 1', out)
+        out = self.run_('idle\nclicktext Workbench 3.1 2\nidle\nexpect running already\nkey Return\nidle\nkey ^Q\n', EMU_RUNS='UAE'); self.assertIn('SHEL_WRITE 1', out)
+
+    def test_old_size(self):                    # an earlier version could be made smaller, and remembered it
+        self.setup(); self.put('AMIGA.INF', 'window main=100 60 300 180\n'); self.run_('idle\nexpect Settings...\nexpect Kickstarts in KICK\nshot a.ppm\nkey ^Q\n')
 
 
 if __name__ == '__main__':

@@ -27,3 +27,4 @@ floppy0type=0
 floppy1type=0
 floppy_speed=100
 collision_level=full
+absolute_mouse=none

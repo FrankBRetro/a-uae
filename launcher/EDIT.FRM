@@ -1,5 +1,5 @@
 ; SpIDE form
-form edit "Settings" dialog 424 312
+form edit "Settings" dialog 424 336
 label l1 16 18 112 16 "Name:"
 edit name 136 16 272 16 "" max=40
 label l2 16 44 112 16 "Kickstart:"
@@ -21,5 +21,6 @@ label l8 16 208 112 16 "More memory:"
 combo fast 136 206 104 18 "None\n1 MB\n2 MB\n4 MB\n8 MB"
 check sound 16 238 160 16 "Sound"
 check quick 184 238 224 16 "Fast disk drives"
-button ok 104 272 96 20 "OK" default close click=on_edit_ok
-button cancel 224 272 96 20 "Cancel" cancel close
+check card 16 262 392 16 "Graphics card, for Picasso96 (68020 and up)" hint="Needs Picasso96 with the uaegfx monitor on the Amiga's hard disk"
+button ok 104 296 96 20 "OK" default close click=on_edit_ok
+button cancel 224 296 96 20 "Cancel" cancel close

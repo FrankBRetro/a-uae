@@ -18,11 +18,14 @@ Double-click one in AMIGA.PRG, or in the desktop once AMIGA.PRG is installed the
 there is the same with a 2 ("Game (Disk 1 of 2)"), that one is in the second drive.
 
 In the window
-  Mouse: the Amiga's, while the pointer is over the picture.  Close box: the Amiga is switched off.
+  Mouse: the Amiga's pointer goes where yours is. In games (absolute_mouse=none) it only gets the movements.  Close box: the Amiga is switched off.
   Games: joystick in port 1, or the arrow keys with Alternate as the button.
   Without Kickstart files the free AROS ROM inside can be used: take the line "; amiga kick=" out.
 
 Hard disks: the line "; amiga drive=" names a folder or an .HDF file.
+Graphics card: a box in Settings (gfxcard_size=16, gfxcard_type=ZorroIII). It needs a 68020 or better and Picasso96 on the
+  Amiga's hard disk, with its monitor "uaegfx"; then ScreenMode offers modes of up to 1280 x 1024 with 8 to 32 bits. If the
+  Amiga's screen is bigger than the Atari's, it moves with the pointer.
 Not yet: CD32 and CDTV, whose drives need threads. cpu_speed=max works, but reads the clock too often.
 It takes about 60 MB of fast RAM.
 

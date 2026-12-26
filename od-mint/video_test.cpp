@@ -5,17 +5,73 @@
 #ifndef __MINT__
 #include "video.h"
 #include "view.h"
+#include "input.h"
+#include <string.h>
 #include <stdlib.h>
 
-static int shown, wanted;
+static int shown, wanted, drawn;
+static long lines;
 static struct unix_video_frame last;
 
 bool unix_video_setup(void) { return true; }
 bool unix_video_init(int, int, int) { const char *s = getenv("UAE_FRAMES"); wanted = s ? atoi(s) : 0; return true; }
 void unix_video_shutdown(void) { }
 
-int unix_video_poll(bool *quit_requested)
+static struct view v;
+
+/* UAE_MOUSE="picture x y button, picture x y button...": from that picture on the pointer is there */
+static void mouse(void)
 {
+    static int x = -1, y, down;
+    const char *s = getenv("UAE_MOUSE");
+    while (s && *s)
+    {
+        int at, nx, ny, b;
+        if (sscanf(s, "%d %d %d %d", &at, &nx, &ny, &b) == 4 && at == shown)
+        {
+            view_pointer(&v, nx, ny, x >= 0);
+            x = nx;
+            y = ny;
+            if (b != down)
+            {
+                unix_input_mouse_button(0, b);
+                down = b;
+            }
+        }
+        s = strchr(s, ',');
+        s += s != NULL;
+    }
+}
+
+static void write_picture(void)
+{
+    FILE *o = getenv("UAE_PPM") && last.pixels ? fopen(getenv("UAE_PPM"), "wb") : NULL;
+    if (!o)
+    {
+        return;
+    }
+    fprintf(o, "P6 %d %d 255\n", v.w, v.h);
+    for (int y = v.y; y < v.y + v.h; y++)
+    {
+        for (int x = v.x; x < v.x + v.w; x++)
+        {
+            uae_u32 c = ((const uae_u32 *)(last.pixels + y * last.rowbytes))[x];
+            fputc(c >> 16 & 255, o);
+            fputc(c >> 8 & 255, o);
+            fputc(c & 255, o);
+        }
+    }
+    fclose(o);
+    fprintf(stderr, "picture %d: %d x %d, %d bytes a line, %d a dot; %d were drawn, %ld lines\n", shown, last.width, last.height, last.rowbytes, last.pixbytes, drawn, lines);
+}
+
+int unix_video_poll(bool *quit_requested)       /* once for each picture of the Amiga, also if nothing has changed */
+{
+    mouse();
+    if (++shown == wanted)
+    {
+        write_picture();
+    }
     if (quit_requested)
     {
         *quit_requested = wanted && shown >= wanted;
@@ -28,28 +84,12 @@ bool unix_video_get_frame_area(int *w, int *h) { *w = last.width; *h = last.heig
 
 void unix_video_present(const struct unix_video_frame *f)
 {
-    static struct view v;
     last = *f;
+    drawn++;
+    lines += (unix_changed_last < f->height ? unix_changed_last : f->height - 1) - unix_changed_first + 1;
     if (view_update(&v, f->width, f->height))
     {
         fprintf(stderr, "view at picture %d: %d x %d at %d, %d\n", shown, v.w, v.h, v.x, v.y);
-    }
-    if (++shown == wanted && getenv("UAE_PPM"))
-    {
-        FILE *o = fopen(getenv("UAE_PPM"), "wb");
-        fprintf(o, "P6 %d %d 255\n", v.w, v.h);
-        for (int y = v.y; y < v.y + v.h; y++)
-        {
-            for (int x = v.x; x < v.x + v.w; x++)
-            {
-                uae_u32 c = ((const uae_u32 *)(f->pixels + y * f->rowbytes))[x];
-                fputc(c >> 16 & 255, o);
-                fputc(c >> 8 & 255, o);
-                fputc(c & 255, o);
-            }
-        }
-        fclose(o);
-        fprintf(stderr, "picture %d: %d x %d, %d bytes a line, %d a dot\n", shown, f->width, f->height, f->rowbytes, f->pixbytes);
     }
 }
 

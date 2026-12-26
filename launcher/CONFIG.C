@@ -339,3 +339,15 @@ const char *amiga_start(const char *config, const char *disk)
     Dsetpath(home + 2);
     return shel_write(1, 1, 100, p, v) > 0 ? NULL : "UAE.TTP could not be started.";
 }
+
+/* The kernel's list of processes knows it from the first moment, the AES only when it has come so far */
+int amigas_running(void)
+{
+    FILEINFO *f;
+    int n = folder_read("U:\\PROC\\UAE.*", &f);
+    if (n >= 0)
+    {
+        free(f);
+    }
+    return n > 0 ? n : appl_find("UAE     ") >= 0;
+}

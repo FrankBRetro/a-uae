@@ -12,5 +12,6 @@ const char *kick_name(int version);
 int kick_count(char *names);                    /* "1.3, 2.04, 3.1" */
 /* starts it; disk: another first disk, or NULL. NULL: done, or else what is missing */
 const char *amiga_start(const char *config, const char *disk);
+int amigas_running(void);                       /* how many UAE.TTPs there are now */
 int second_disk(const char *first, char *second);               /* GAME-1.ADF: GAME-2.ADF, if that is there */
 #endif

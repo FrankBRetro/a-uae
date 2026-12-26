@@ -7,6 +7,9 @@
 #include "xwin.h"
 #include "custom.h"
 #include "drawing.h"
+#include "inputdevice.h"
+#include "picasso96.h"
+#include "input.h"
 #include "view.h"
 
 enum { GROW = 8, SHRINK = 150, LEAST_WIDTH = 320, LEAST_HEIGHT = 200 };         /* frames; dots */
@@ -17,6 +20,22 @@ bool view_update(struct view *v, int frame_width, int frame_height)
     static int same;
     int real, hres, vres, w, h, x, y;
     struct view n;
+    static bool card;
+    if (adisplays[0].picasso_on)                /* a graphics card's picture has no borders */
+    {
+        bool other = !card || now.w != frame_width || now.h != frame_height;
+        card = true;
+        now.x = now.y = 0;
+        now.w = frame_width;
+        now.h = frame_height;
+        *v = now;
+        return other;
+    }
+    if (card)
+    {
+        card = false;
+        now.w = 0;
+    }
     if (!now.w)
     {
         now.w = VIEW_WIDTH < frame_width ? VIEW_WIDTH : frame_width;
@@ -56,4 +75,22 @@ bool view_update(struct view *v, int frame_width, int frame_height)
     }
     *v = now;
     return false;
+}
+
+extern int mousehack_alive(void);
+
+void view_pointer(const struct view *v, int x, int y, bool known)
+{
+    static int last_x, last_y;
+    if (mousehack_alive())
+    {
+        setmousestate(0, 0, v->x + x, 1);
+        setmousestate(0, 1, v->y + y, 1);
+    }
+    else if (known)
+    {
+        unix_input_mouse_motion(x - last_x, y - last_y);
+    }
+    last_x = x;
+    last_y = y;
 }

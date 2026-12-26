@@ -42,11 +42,43 @@ static void tell_about(void)
     free(t);
 }
 
+/* a number for the files as they are now: names, sizes and times */
+static unsigned long state_of(void)
+{
+    FILEINFO *f;
+    char p[160];
+    unsigned long sum = 0;
+    int n, i, k;
+    sprintf(p, "%s*.UAE", home);
+    n = folder_read(p, &f);
+    for (i = 0; i < n; i++)
+    {
+        for (k = 0; f[i].name[k]; k++)
+        {
+            sum = sum * 33 + f[i].name[k];
+        }
+        sum = sum * 33 + f[i].size + f[i].time + ((unsigned long)f[i].date << 16);
+    }
+    if (n >= 0)
+    {
+        free(f);
+    }
+    return sum;
+}
+
+static unsigned long shown;
+
+static int list_changed(void)
+{
+    return state_of() != shown;
+}
+
 static void fill(const char *pick)
 {
     FILEINFO *f;
     char p[160], row[220], name[60], disk[60], v[20], *t;
     int n, i, r;
+    shown = state_of();
     table_clear(&main_list);
     files = 0;
     sprintf(p, "%s*.UAE", home);
@@ -83,22 +115,97 @@ static void fill(const char *pick)
     tell_about();
 }
 
+/* ---- starting: it takes seconds before there is a window, so say what happens, and don't start a second one by mistake ---- */
+
+enum { WAITS = 15 };                            /* seconds: then it should be there */
+static int waited = -1;                         /* since something was started; -1: nothing */
+static int seen;                                /* its process has been there */
+static char starting[50];
+
+static void on_second(FORM *f, CONTROL *c)
+{
+    char b[80];
+    int n = amigas_running();
+    if (waited >= 0)
+    {
+        waited++;
+        seen |= n > 0;
+        if (waited < WAITS && (n || !seen))
+        {
+            return;                             /* "Starting..." stays there */
+        }
+        waited = -1;
+        if (!n)
+        {
+            sprintf(b, seen ? "%.40s has ended. UAE.LOG may say why." : "%.40s has not started.", starting);
+            ctl_set_text(&main_state, b);
+            app_every(0, NULL);
+            return;
+        }
+    }
+    *b = 0;
+    if (n)
+    {
+        sprintf(b, n == 1 ? "An Amiga is running." : "%d Amigas are running.", n);
+    }
+    if (strcmp(b, ctl_text(&main_state)))
+    {
+        ctl_set_text(&main_state, b);
+    }
+    if (!n)
+    {
+        app_every(0, NULL);
+    }
+}
+
 static void go(const char *config, const char *disk)
 {
-    const char *why = amiga_start(config, disk);
+    char b[90], *t;
+    const char *why;
+    if (waited >= 0)                            /* one is on its way */
+    {
+        return;
+    }
+    if (amigas_running() && !app_yes("An Amiga is running already. Start another one?"))
+    {
+        return;
+    }
+    why = amiga_start(config, disk);
     if (why)
     {
         app_say(why);
+        return;
     }
+    if (!frm_main.win)
+    {
+        return;
+    }
+    t = file_read(config, NULL);
+    get(t ? t : "", "; amiga name", starting, sizeof starting);
+    free(t);
+    if (!*starting)
+    {
+        strcpy(starting, "The Amiga");
+    }
+    sprintf(b, "Starting %.30s: its window comes soon.", starting);
+    ctl_set_text(&main_state, b);
+    waited = 0;
+    seen = 0;
+    app_every(1000, on_second);
 }
 
 void m_start(FORM *f, CONTROL *c)
 {
     char p[160];
     int n = chosen();
-    if (n >= 0)
+    if (n >= 0 && !file_exists(path_of(n, p)))
     {
-        go(path_of(n, p), NULL);
+        fill(NULL);
+        app_say("This one is not there any more. The list is up to date again.");
+    }
+    else if (n >= 0)
+    {
+        go(p, NULL);
     }
 }
 
@@ -156,6 +263,7 @@ static void settings(int n)
     }
     ctl_set(&edit_fast, i);
     ctl_set(&edit_sound, strcmp(get(t, "sound_output", v, sizeof v), "none") != 0);
+    ctl_set(&edit_card, atoi(get(t, "gfxcard_size", v, sizeof v)) > 0);
     ctl_set(&edit_quick, atoi(get(t, "floppy_speed", v, sizeof v)) > 100);
     free(t);
     form_show(&frm_edit);
@@ -193,6 +301,8 @@ void on_edit_ok(FORM *f, CONTROL *c)
     t = t ? put(t, "cycle_exact", exacts[ctl_value(&edit_exact)][1]) : NULL;
     t = t ? put(t, "fastmem_size", fasts[ctl_value(&edit_fast)]) : NULL;
     t = t ? put(t, "sound_output", ctl_value(&edit_sound) ? "exact" : "none") : NULL;
+    t = t ? put(t, "gfxcard_size", ctl_value(&edit_card) ? "16" : NULL) : NULL;
+    t = t ? put(t, "gfxcard_type", ctl_value(&edit_card) ? "ZorroIII" : NULL) : NULL;
     t = t ? put(t, "floppy_speed", ctl_value(&edit_quick) ? "800" : "100") : NULL;
     if (!t || !file_write(path_of(editing, p), t, strlen(t)))
     {
@@ -321,6 +431,28 @@ void on_open(FORM *f, CONTROL *c)
     sprintf(t, *b ? "Kickstarts in KICK: %s" : "There is no Kickstart in the folder KICK yet.", b);
     ctl_set_text(&main_roms, t);
     fill(NULL);
+}
+
+/* somebody may have changed the files meanwhile */
+void on_front(FORM *f, CONTROL *c)
+{
+    int n = chosen();
+    char was[16];
+    if (f->in_front && list_changed())
+    {
+        strcpy(was, n >= 0 ? file[n] : "");
+        fill(n >= 0 ? was : NULL);
+        if (chosen() < 0 && files)
+        {
+            table_pick(&main_list, 0, 1);
+            tell_about();
+        }
+    }
+    if (f->in_front && waited < 0 && amigas_running())
+    {
+        on_second(NULL, NULL);
+        app_every(1000, on_second);
+    }
 }
 
 void on_done(FORM *f, CONTROL *c)
