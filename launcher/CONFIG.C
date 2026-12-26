@@ -229,11 +229,11 @@ static void whole(const char *name, char *path)
     }
 }
 
-/* C:\X\Y as UAE.TTP wants it, a program with paths as in Unix: /c/X/Y */
+/* C:\X\Y as UAE.TTP wants it, a program with paths as in Unix: /dev/c/X/Y. /c/X/Y would be a folder C on the drive that is in use */
 static void unix_path(const char *path, char *u)
 {
     char *p;
-    sprintf(u, "/%c%s", tolower((unsigned char)path[0]), path + 2);
+    sprintf(u, "/dev/%c%s", tolower((unsigned char)path[0]), path + 2);
     for (p = u; *p; p++)
     {
         *p = *p == '\\' ? '/' : *p;

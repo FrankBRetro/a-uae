@@ -67,11 +67,11 @@ class Tests(unittest.TestCase):
 
     def test_start(self):
         self.setup(); out = self.run_('idle\nclicktext Workbench 1.3 2\nidle\nkey ^Q\n'); self.assertIn('UAE.TTP', out)
-        c = self.run_cfg(); self.assertEqual(c['kickstart_rom_file'], '/c/KICK/A.ROM'); self.assertEqual(c['floppy0'], '/c/DISKS/WB13.ADF'); self.assertEqual(c['cpu_model'], '68000'); self.assertIn('-f /c/RUN0.CFG', out)
+        c = self.run_cfg(); self.assertEqual(c['kickstart_rom_file'], '/dev/c/KICK/A.ROM'); self.assertEqual(c['floppy0'], '/dev/c/DISKS/WB13.ADF'); self.assertEqual(c['cpu_model'], '68000'); self.assertIn('-f /dev/c/RUN0.CFG', out)
 
     def test_double_click(self):                # in the desktop: no window, and it is gone again
-        self.setup(); out = self.run_('', 'C:\\WB31.UAE'); self.assertIn('UAE.TTP', out); self.assertEqual(self.run_cfg()['kickstart_rom_file'], '/c/KICK/C.BIN')
-        self.run_('', 'C:\\DISKS\\GAME-1.ADF'); c = self.run_cfg(); self.assertEqual((c['floppy0'], c['floppy1'], c['joyport1']), ('/c/DISKS/GAME-1.ADF', '/c/DISKS/GAME-2.ADF', 'kbd1'))
+        self.setup(); out = self.run_('', 'C:\\WB31.UAE'); self.assertIn('UAE.TTP', out); self.assertEqual(self.run_cfg()['kickstart_rom_file'], '/dev/c/KICK/C.BIN')
+        self.run_('', 'C:\\DISKS\\GAME-1.ADF'); c = self.run_cfg(); self.assertEqual((c['floppy0'], c['floppy1'], c['joyport1']), ('/dev/c/DISKS/GAME-1.ADF', '/dev/c/DISKS/GAME-2.ADF', 'kbd1'))
 
     def test_missing(self):
         self.setup(); os.remove(os.path.join(self.d, 'KICK', 'B.ROM'))
@@ -82,7 +82,7 @@ class Tests(unittest.TestCase):
         self.setup(); os.mkdir(os.path.join(self.d, 'HD'))
         self.run_('idle\nclicktext Games\nkey ^N\nidle\nkey Esc\ntype My Amiga\nclicktext Sound\nclicktext Fast disk\nkey Return\nidle\nexpect My Amiga\nkey ^Q\n')
         t = self.get('AMIGA1.UAE'); self.assertIn('amiga name=My Amiga', t); self.assertIn('sound_output=none', t); self.assertIn('floppy_speed=800', t); self.assertIn('joyport1=kbd1', t); self.assertIn('cpu_compatible=true', t)
-        self.put('AMIGA1.UAE', t + '; amiga drive=HD\n'); self.run_('', 'C:\\AMIGA1.UAE'); self.assertEqual(self.run_cfg()['filesystem2'], 'rw,DH0:Harddisk:/c/HD,0')
+        self.put('AMIGA1.UAE', t + '; amiga drive=HD\n'); self.run_('', 'C:\\AMIGA1.UAE'); self.assertEqual(self.run_cfg()['filesystem2'], 'rw,DH0:Harddisk:/dev/c/HD,0')
 
 
 if __name__ == '__main__':
