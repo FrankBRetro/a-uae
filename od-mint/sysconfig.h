@@ -5,6 +5,7 @@
 #include "../winuae/od-unix/sysconfig.h"
 
 /* one flow of control: MiNT programs have no threads. SUPPORT_THREADS stays, for the messages between the Amiga and drives that are folders */
+#define UAE_ONE_FLOW 1                         /* our patches: drives do their work at once, waits sleep */
 #undef WITH_THREADED_CPU
 #undef UAE_FILESYS_THREADS
 /* what nobody needs for an Amiga in a window */

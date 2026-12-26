@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 command -v m68k-atari-mint-g++ >/dev/null || { echo "m68k-atari-mint-g++ (the C++ compiler) is missing"; exit 1; }
 sh get.sh
-make -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" 2>&1 | tee build.log
+make -k -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" 2>&1 | tee build.log
 [ -f UAE.TTP ] || { echo "UAE.TTP was not built: see build.log"; exit 1; }
 for d in ../spasm ../../spasm "$HOME/work/vibe/spasm"; do
     [ -f "$d/Makefile" ] && SPASM="$(cd "$d" && pwd)" && break

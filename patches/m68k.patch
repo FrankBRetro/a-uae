@@ -1,3 +1,65 @@
+diff --git a/a2091.cpp b/a2091.cpp
+index 8a4ce85..77796d0 100644
+--- a/a2091.cpp
++++ b/a2091.cpp
+@@ -1521,9 +1521,12 @@ static uae_u32 makecmd (struct scsi_data *s, int msg, uae_u8 cmd)
+ static void wd_execute_cmd(struct wd_state *wds, int cmd, int msg, int unit);
+ static void wd_execute(struct wd_state *wds, struct scsi_data *scsi, int msg, uae_u8 cmd)
+ {
++#ifndef UAE_ONE_FLOW
+ 	if (wds->threaded) {
+ 		write_comm_pipe_u32 (&wds->requests, makecmd (scsi, msg, cmd), 1);
+-	} else {
++	} else
++#endif
++	{
+ 		wd_execute_cmd(wds, cmd, msg, scsi ? scsi->id : 0);
+ 	}
+ }
+@@ -4017,11 +4020,13 @@ void init_wd_scsi (struct wd_state *wd, bool dma24bit)
+ 	if (wd == wd_cdtv) {
+ 		wd->cdtv = true;
+ 	}
++#ifndef UAE_ONE_FLOW
+ 	if (!wd->scsi_thread_running) {
+ 		wd->scsi_thread_running = 1;
+ 		init_comm_pipe (&wd->requests, 100, 1);
+ 		uae_start_thread (_T("scsi"), scsi_thread, wd, NULL);
+ 	}
++#endif
+ 	wd_init();
+ }
+ 
+diff --git a/custom.cpp b/custom.cpp
+index 1ab06d7..3ef7af6 100644
+--- a/custom.cpp
++++ b/custom.cpp
+@@ -4854,6 +4854,11 @@ static bool framewait(void)
+ 
+ 			while (rpt_vsync(clockadjust) < 0) {
+ 				rtg_vsynccheck();
++#ifdef UAE_ONE_FLOW
++				// a clock of 5 ms: sleep for the last bit too, it is no use to look all the time
++				if (currprefs.turbo_emulation || cpu_sleep_millis(1) < 0)
++					break;
++#endif
+ #if 0
+ 				audio_is_pull_event();
+ #endif
+@@ -4879,8 +4884,13 @@ static bool framewait(void)
+ 		// Keep small host scheduling overruns from accumulating into clock drift.
+ 		// Use the same discontinuity threshold as rpt_vsync.
+ 		frame_time_t adjust = 0;
++#ifdef UAE_ONE_FLOW
++		// what this frame took too long, because of the clock of 5 ms, comes off the next
++		if (!currprefs.turbo_emulation && curr_time > vsyncwaittime && curr_time - vsyncwaittime < vstb) {
++#else
+ 		if (currprefs.cpu_memory_cycle_exact && !currprefs.cpu_thread && !currprefs.turbo_emulation &&
+ 			curr_time > vsyncwaittime && curr_time - vsyncwaittime < syncbase) {
++#endif
+ 			adjust = curr_time - vsyncwaittime;
+ 		}
+ 		vsyncmintime = curr_time;
 diff --git a/drawing.cpp b/drawing.cpp
 index 657b47e..118a656 100644
 --- a/drawing.cpp
@@ -11,6 +73,149 @@ index 657b47e..118a656 100644
  		uae_sem_init(&read_sem, 0, 1);
  		uae_sem_init(&write_sem, 0, 1);
  		denise_thread_state = 1;
+diff --git a/events.cpp b/events.cpp
+index f988350..23025a1 100644
+--- a/events.cpp
++++ b/events.cpp
+@@ -73,6 +73,21 @@ void events_schedule(void)
+ 
+ extern int vsync_activeheight;
+ 
++// the time, for those that ask after each instruction
++static frame_time_t event_clock(void)
++{
++#ifdef UAE_ONE_FLOW
++	// to read the clock is a system call: only now and then
++	static frame_time_t t;
++	static int n;
++	if (!(n++ & 127))
++		t = read_processor_time();
++	return t;
++#else
++	return read_processor_time();
++#endif
++}
++
+ static bool event_check_vsync(void)
+ {
+ 	/* Keep only CPU emulation running while waiting for sync point. */
+@@ -211,7 +226,7 @@ static bool event_check_vsync(void)
+ 
+ 		// wait is_syncline_end
+ 		if (event_wait) {
+-			frame_time_t rpt = read_processor_time();
++			frame_time_t rpt = event_clock();
+ 			frame_time_t v = rpt - is_syncline_end;
+ 			if (v < 0) {
+ #ifdef WITH_PPC
+@@ -232,7 +247,7 @@ static bool event_check_vsync(void)
+ 
+ 		// wait is_syncline_end/vsyncmintime
+ 		if (event_wait) {
+-			frame_time_t rpt = read_processor_time();
++			frame_time_t rpt = event_clock();
+ 			frame_time_t v = rpt - vsyncmintime;
+ 			frame_time_t v2 = rpt - is_syncline_end;
+ 			if (v > vsynctimebase || v < -vsynctimebase) {
+diff --git a/hardfile.cpp b/hardfile.cpp
+index 38a6850..333e72e 100644
+--- a/hardfile.cpp
++++ b/hardfile.cpp
+@@ -2569,7 +2569,11 @@ static void start_thread (TrapContext *ctx, int unit)
+ 	memset (hfpd, 0, sizeof (struct hardfileprivdata));
+ 	hfpd->base = trap_get_areg(ctx, 6);
+ 	init_comm_pipe (&hfpd->requests, 300, 3);
++#ifdef UAE_ONE_FLOW
++	hfpd->thread_running = 1;
++#else
+ 	uae_start_thread (_T("hardfile"), hardfile_thread, hfpd, NULL);
++#endif
+ 	while (hfpd->thread_running == 0) {
+ 		sleep_millis(1);
+ 	}
+@@ -3109,10 +3113,22 @@ static uae_u32 REGPARAM2 hardfile_beginio (TrapContext *ctx)
+ 		add_async_request(hfpd, iobuf, request, ASYNC_REQUEST_TEMP, 0);
+ 		put_byte_host(iobuf + 30, get_byte_host(iobuf + 30) & ~1);
+ 		trap_put_bytes(ctx, iobuf + 8, request + 8, 48 - 8);
++#ifdef UAE_ONE_FLOW
++		// no threads: what hardfile_thread does with it, at once
++		if (hardfile_do_io(ctx, hfd, hfpd, iobuf, request) == 0) {
++			put_byte_host(iobuf + 30, get_byte_host(iobuf + 30) & ~1);
++			trap_put_bytes(ctx, iobuf + 8, request + 8, 48 - 8);
++			release_async_request(hfpd, request);
++			uae_ReplyMsg(request);
++		} else {
++			trap_put_bytes(ctx, iobuf + 8, request + 8, 48 - 8);
++		}
++#else
+ 		trap_set_background(ctx);
+ 		write_comm_pipe_pvoid(&hfpd->requests, ctx, 0);
+ 		write_comm_pipe_pvoid(&hfpd->requests, iobuf, 0);
+ 		write_comm_pipe_u32(&hfpd->requests, request, 1);
++#endif
+ 		return 0;
+ 	}
+ }
+@@ -3163,12 +3179,16 @@ void hardfile_reset (void)
+ 			}
+ 		}
+ 		if (hfpd->thread_running) {
++#ifdef UAE_ONE_FLOW
++			destroy_comm_pipe(&hfpd->requests);
++#else
+ 			write_comm_pipe_pvoid(&hfpd->requests, NULL, 0);
+ 			write_comm_pipe_pvoid(&hfpd->requests, NULL, 0);
+ 			write_comm_pipe_u32(&hfpd->requests, 0, 1);
+ 			while (hfpd->thread_running) {
+ 				sleep_millis(1);
+ 			}
++#endif
+ 		}
+ 		memset (hfpd, 0, sizeof (struct hardfileprivdata));
+ 	}
+diff --git a/ide.cpp b/ide.cpp
+index 5226815..e15552a 100644
+--- a/ide.cpp
++++ b/ide.cpp
+@@ -851,15 +851,28 @@ static void setbsy (struct ide_hdf *ide)
+ 	ide->regs.ide_status &= ~IDE_STATUS_DRQ;
+ }
+ 
++#ifdef UAE_ONE_FLOW
++// no threads: do it at once
++static void do_process_rw_command (struct ide_hdf *ide);
++static void do_process_packet_command (struct ide_hdf *ide);
++#endif
+ static void process_rw_command (struct ide_hdf *ide)
+ {
+ 	setbsy (ide);
++#ifdef UAE_ONE_FLOW
++	do_process_rw_command (ide);
++#else
+ 	write_comm_pipe_u32 (&ide->its->requests, ide->num, 1);
++#endif
+ }
+ static void process_packet_command (struct ide_hdf *ide)
+ {
+ 	setbsy (ide);
++#ifdef UAE_ONE_FLOW
++	do_process_packet_command (ide);
++#else
+ 	write_comm_pipe_u32 (&ide->its->requests, ide->num | 0x8000, 1);
++#endif
+ }
+ 
+ static void atapi_data_done (struct ide_hdf *ide)
+@@ -1605,6 +1618,9 @@ static void ide_thread (void *idedata)
+ 
+ void start_ide_thread(struct ide_thread_state *its)
+ {
++#ifdef UAE_ONE_FLOW
++	return;
++#endif
+ 	if (!its->state) {
+ 		its->state = 1;
+ 		init_comm_pipe (&its->requests, 100, 1);
 diff --git a/include/sysdeps.h b/include/sysdeps.h
 index 5bd7cdf..b43799a 100644
 --- a/include/sysdeps.h
@@ -37,3 +242,55 @@ index f578753..7cdbbd4 100644
  #endif
  #ifdef WITH_PPC
  	if (state)
+diff --git a/od-unix/graphics.cpp b/od-unix/graphics.cpp
+index 9947d90..b5d9438 100644
+--- a/od-unix/graphics.cpp
++++ b/od-unix/graphics.cpp
+@@ -34,6 +34,7 @@
+ #include <utility>
+ #include <vector>
+ 
++extern int multithread_enabled;
+ extern int pause_emulation;
+ int p96syncrate = 312;
+ int p96refresh_active;
+@@ -1024,6 +1025,9 @@ static bool unix_rtg_start_render_thread_locked(void)
+     if (unix_rtg_render_thread.joinable()) {
+         return true;
+     }
++#ifdef __MINT__
++    return false;
++#else
+     try {
+         unix_rtg_render_stop = false;
+         unix_rtg_render_thread = std::thread(unix_rtg_render_worker);
+@@ -1031,6 +1035,7 @@ static bool unix_rtg_start_render_thread_locked(void)
+         return false;
+     }
+     return true;
++#endif
+ }
+ 
+ static void unix_rtg_stop_render_thread(void)
+@@ -1284,7 +1289,7 @@ static void unix_picasso_render(int monid)
+         return;
+     }
+     const uae_u8 *srcbase = bank->baseaddr + offset;
+-    if (currprefs.rtg_multithread) {
++    if (multithread_enabled && currprefs.rtg_multithread) {
+         bool collected = unix_rtg_collect_render_result(monid, vb);
+         bool submitted = unix_rtg_submit_render_job(monid, srcbase, state->Width, state->Height,
+             state->BytesPerRow, srcpixbytes, (RGBFTYPE)state->RGBFormat, pvidinfo->clut);
+diff --git a/od-unix/serial.cpp b/od-unix/serial.cpp
+index 209b1b8..9da7a04 100644
+--- a/od-unix/serial.cpp
++++ b/od-unix/serial.cpp
+@@ -470,7 +470,7 @@ int checkserwrite(int spaceneeded)
+ void serialuartbreak(int enabled)
+ {
+ 	if (serial_fd >= 0) {
+-		ioctl(serial_fd, enabled ? TIOCSBRK : TIOCCBRK);
++		ioctl(serial_fd, enabled ? TIOCSBRK : TIOCCBRK, NULL);
+ 	}
+ }
+ 

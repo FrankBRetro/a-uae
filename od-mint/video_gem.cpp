@@ -19,7 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static short vdi, window = -1, planes, app = -1, desk_x, desk_y, desk_w, desk_h;
+static short our_vdi, window = -1, planes, app = -1, desk_x, desk_y, desk_w, desk_h;
 static short in_x, in_y, in_w, in_h;            /* the inside of the window */
 static bool quit, front, sprint;
 static struct unix_video_frame last;            /* what is shown: its memory stays where it is */
@@ -180,7 +180,7 @@ static void colours(void)                       /* for screens with a palette */
     int n = 1 << planes, i, k;
     for (i = 0; i < n; i++)
     {
-        vq_color(vdi, i, 1, pen[i]);
+        vq_color(our_vdi, i, 1, pen[i]);
     }
     if (n == 2)
     {
@@ -281,7 +281,7 @@ static bool as_screen(MFDB *m)
         MFDB to = *m;
         m->fd_stand = 1;
         to.fd_addr = planar;
-        vr_trnfm(vdi, m, &to);
+        vr_trnfm(our_vdi, m, &to);
         *m = to;
     }
     return true;
@@ -302,7 +302,7 @@ static void draw(short ax, short ay, short aw, short ah, bool all)              
     left = in_x + (in_w - last.width) / 2;      /* less than in_x if the picture is too big: then its middle is shown */
     top = in_y + (in_h - last.height) / 2;
     wind_update(BEG_UPDATE);
-    v_hide_c(vdi);
+    v_hide_c(our_vdi);
     wind_get(window, WF_FIRSTXYWH, &x, &y, &w, &h);
     while (w > 0 && h > 0)
     {
@@ -321,8 +321,8 @@ static void draw(short ax, short ay, short aw, short ah, bool all)              
                 b[1] = y1;
                 b[2] = x2 - 1;
                 b[3] = y2 - 1;
-                vsf_color(vdi, 1);
-                vr_recfl(vdi, b);
+                vsf_color(our_vdi, 1);
+                vr_recfl(our_vdi, b);
             }
             p[4] = x1 > left ? x1 : left;
             p[5] = y1 > top ? y1 : top;
@@ -334,12 +334,12 @@ static void draw(short ax, short ay, short aw, short ah, bool all)              
                 p[1] = p[5] - top;
                 p[2] = p[6] - left;
                 p[3] = p[7] - top;
-                vro_cpyfm(vdi, S_ONLY, p, &from, &screen);
+                vro_cpyfm(our_vdi, S_ONLY, p, &from, &screen);
             }
         }
         wind_get(window, WF_NEXTXYWH, &x, &y, &w, &h);
     }
-    v_show_c(vdi, 1);
+    v_show_c(our_vdi, 1);
     wind_update(END_UPDATE);
 }
 
@@ -369,25 +369,25 @@ bool unix_video_init(int width, int height, int)
         return false;
     }
     sprint = Getcookie(0x53707254L, &value) == C_FOUND;         /* SprT */
-    vdi = graf_handle(&d, &d, &d, &d);
+    our_vdi = graf_handle(&d, &d, &d, &d);
     for (i = 0; i < 10; i++)
     {
         work_in[i] = 1;
     }
     work_in[10] = 2;
-    v_opnvwk(work_in, &vdi, work_out);
-    if (!vdi)
+    v_opnvwk(work_in, &our_vdi, work_out);
+    if (!our_vdi)
     {
         appl_exit();
         return false;
     }
-    vq_extnd(vdi, 1, work_out);
+    vq_extnd(our_vdi, 1, work_out);
     planes = work_out[4];
     if (planes <= 8)
     {
         colours();
     }
-    vsf_interior(vdi, FIS_SOLID);
+    vsf_interior(our_vdi, FIS_SOLID);
     wind_get(0, WF_WORKXYWH, &desk_x, &desk_y, &desk_w, &desk_h);
     wind_calc(WC_BORDER, NAME | CLOSER | MOVER, desk_x, desk_y, width, height, &x, &y, &w, &h);
     if (w > desk_w)
@@ -401,7 +401,7 @@ bool unix_video_init(int width, int height, int)
     window = wind_create(NAME | CLOSER | MOVER, desk_x, desk_y, desk_w, desk_h);
     if (window < 0)
     {
-        v_clsvwk(vdi);
+        v_clsvwk(our_vdi);
         appl_exit();
         return false;
     }
@@ -429,7 +429,7 @@ void unix_video_shutdown(void)
         wind_close(window);
         wind_delete(window);
         window = -1;
-        v_clsvwk(vdi);
+        v_clsvwk(our_vdi);
         appl_exit();
     }
 }

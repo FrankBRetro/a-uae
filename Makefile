@@ -38,6 +38,9 @@ $(OBJ)/%.o: %.c
 $(OBJ)/%.o: %.cpp $(wildcard od-mint/*.h)
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -c -o $@ $<
+# what MiNTLib and the compiler lack for WinUAE's files for Unix
+$(OBJ)/$(W)/od-unix/%.o: FLAGS += -include od-mint/compat/posix.h
+$(filter $(OBJ)/$(W)/od-unix/%,$(OBJS)): od-mint/compat/posix.h
 # the sound of WinUAE's Unix version, with our own few calls in the place of SDL's
 ifndef HOST
 $(OBJ)/$(W)/od-unix/sound.o $(OBJ)/od-mint/sound_falcon.o: FLAGS += -DUAE_UNIX_WITH_SDL3=1 -Iod-mint/sdl

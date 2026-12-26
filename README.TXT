@@ -22,6 +22,10 @@ In the window
   Games: joystick in port 1, or the arrow keys with Alternate as the button.
   Without Kickstart files the free AROS ROM inside can be used: take the line "; amiga kick=" out.
 
+Hard disks: the line "; amiga drive=" names a folder or an .HDF file.
+Not yet: CD32 and CDTV, whose drives need threads. cpu_speed=max works, but reads the clock too often.
+It takes about 60 MB of fast RAM.
+
 Licence: GNU GPL version 2 or later, see COPYING. WinUAE is by Toni Wilen and many others, its
 version for Unix and the Mac by Stefan Reinauer. The MiNT part and the launcher: (c) 2026 Francis C
 Bullen. Whoever gets UAE.TTP has a right to its sources: get.sh fetches exactly those that it was
