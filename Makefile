@@ -1,0 +1,47 @@
+# UAE.TTP - WinUAE for SpriNT and MiNT. GPL version 2 or later, see COPYING.
+#
+#   make                the program for a 68030 with a 68882, with m68k-atari-mint-g++
+#   make HOST=1         the same for this machine, to test
+CROSS   ?= m68k-atari-mint-
+W        = winuae
+ifdef HOST
+CXX      = g++
+OBJ      = obj-host
+OUT      = uae-host
+CPUFLAGS =
+else
+CXX      = $(CROSS)g++
+OBJ      = obj
+OUT      = UAE.TTP
+CPUFLAGS = -m68030 -m68881
+endif
+DEFS     = -include od-mint/sysconfig.h -DWINUAE_UNIX_SOURCE_DIR='"."' -DWINUAE_UNIX_INSTALL_DATA_DIR='"."' -DWINUAE_UNIX_INSTALL_DATADIR_RELATIVE='"."' -DWINUAE_UNIX_INSTALL_PLUGINDIR_RELATIVE='"."' -DUAE_TARGET_UNIX=1 -DUAE_NOGUI=1 -DWITH_SPECIALMONITORS=1 $(EXTRA)
+INCS     = -Iod-mint -I$(W)/od-unix -I$(W)/od-unix/include -I$(W) -I$(W)/include -I$(W)/archivers -I$(W)/archivers/mp2
+FLAGS    = -std=gnu++17 -O2 $(CPUFLAGS) -fno-strict-aliasing -funsigned-char -w $(DEFS) $(INCS)
+CORE     = $(shell cat sources.txt)
+SRC      = $(addprefix $(W)/,$(CORE)) $(wildcard od-mint/*.cpp)
+ZLIB     = $(addprefix zlib/,adler32.c compress.c crc32.c deflate.c gzclose.c gzlib.c gzread.c gzwrite.c inffast.c inflate.c inftrees.c trees.c uncompr.c zutil.c infback.c)
+OBJS     = $(patsubst %.cpp,$(OBJ)/%.o,$(SRC))
+ifdef HOST
+LIBS     = -lz -lm
+else
+OBJS    += $(patsubst %.c,$(OBJ)/%.o,$(ZLIB))
+INCS    += -Izlib
+LIBS     = -lgem -lm
+endif
+
+$(OUT): $(OBJS)
+	$(CXX) $(CPUFLAGS) -o $@ $^ $(LIBS)
+$(OBJ)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CROSS)gcc -O2 $(CPUFLAGS) -Izlib -DHAVE_UNISTD_H -c -o $@ $<
+$(OBJ)/%.o: %.cpp $(wildcard od-mint/*.h)
+	@mkdir -p $(dir $@)
+	$(CXX) $(FLAGS) -c -o $@ $<
+# the sound of WinUAE's Unix version, with our own few calls in the place of SDL's
+ifndef HOST
+$(OBJ)/$(W)/od-unix/sound.o $(OBJ)/od-mint/sound_falcon.o: FLAGS += -DUAE_UNIX_WITH_SDL3=1 -Iod-mint/sdl
+endif
+clean:
+	rm -rf obj obj-host UAE.TTP uae-host
+.PHONY: clean

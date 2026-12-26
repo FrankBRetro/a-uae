@@ -1,0 +1,28 @@
+; A-UAE is a SpIDE project: it starts UAE.TTP
+project "A-UAE"
+version "1.0"
+about "A-UAE"
+type c
+cpu 68030
+forms 1
+kind form
+multitask 1
+init start
+with hints keyboard themes looks glass
+file "MAIN.FRM"
+file "EDIT.FRM"
+file "ABOUT.FRM"
+file "MAIN.C"
+file "CONFIG.C"
+menu "File"
+ item "Start\t^R" click=m_start
+ item "Start a disk...\t^O" click=m_disk
+ line
+ item "New Amiga...\t^N" click=m_new
+ item "Settings...\t^E" click=m_edit
+ item "Delete\t^D" click=m_delete
+ line
+ item "Quit\t^Q" click=m_quit
+menu "Window"
+ item "Theme..." click=theme_choose
+ item "Show hints" click=hints_menu

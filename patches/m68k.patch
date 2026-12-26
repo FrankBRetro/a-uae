@@ -1,0 +1,39 @@
+diff --git a/drawing.cpp b/drawing.cpp
+index 657b47e..118a656 100644
+--- a/drawing.cpp
++++ b/drawing.cpp
+@@ -2617,7 +2617,7 @@ void drawing_init(void)
+ 	struct amigadisplay *ad = &adisplays[monid];
+ 	struct vidbuf_description *vidinfo = &ad->gfxvidinfo;
+ 
+-	if (!denise_thread_state) {
++	if (multithread_enabled && !denise_thread_state) {
+ 		uae_sem_init(&read_sem, 0, 1);
+ 		uae_sem_init(&write_sem, 0, 1);
+ 		denise_thread_state = 1;
+diff --git a/include/sysdeps.h b/include/sysdeps.h
+index 5bd7cdf..b43799a 100644
+--- a/include/sysdeps.h
++++ b/include/sysdeps.h
+@@ -58,6 +58,8 @@ using namespace std;
+ #define SAHF_SETO_PROFITABLE
+ #elif defined(__powerpc__) || defined(_M_PPC)
+ #define CPU_powerpc 1
++#elif defined(__m68k__)
++#define CPU_m68k 1
+ #else
+ #error unrecognized CPU type
+ #endif
+diff --git a/newcpu.cpp b/newcpu.cpp
+index f578753..7cdbbd4 100644
+--- a/newcpu.cpp
++++ b/newcpu.cpp
+@@ -4488,6 +4488,8 @@ int cpu_sleep_millis(int ms)
+ //	} else {
+ 		ret = sleep_millis_main(ms);
+ //	}
++#else
++	ret = sleep_millis_main(ms);
+ #endif
+ #ifdef WITH_PPC
+ 	if (state)
