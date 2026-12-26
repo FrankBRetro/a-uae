@@ -216,6 +216,25 @@ index 5226815..e15552a 100644
  	if (!its->state) {
  		its->state = 1;
  		init_comm_pipe (&its->requests, 100, 1);
+diff --git a/include/custom.h b/include/custom.h
+index a57bee9..841f2ff 100644
+--- a/include/custom.h
++++ b/include/custom.h
+@@ -278,7 +278,14 @@ struct denise_rga
+ {
+ 	union {
+ 		uae_u64 v64;
++#ifdef WORDS_BIGENDIAN
++		struct {
++			uae_u32 v_high;
++			uae_u32 v;	// the low half of v64, as on little-endian hosts
++		};
++#else
+ 		uae_u32 v;
++#endif
+ 	};
+ 	uae_u16 rga;
+ 	uae_u32 line;
 diff --git a/include/sysdeps.h b/include/sysdeps.h
 index 5bd7cdf..b43799a 100644
 --- a/include/sysdeps.h
@@ -281,6 +300,109 @@ index 9947d90..b5d9438 100644
          bool collected = unix_rtg_collect_render_result(monid, vb);
          bool submitted = unix_rtg_submit_render_job(monid, srcbase, state->Width, state->Height,
              state->BytesPerRow, srcpixbytes, (RGBFTYPE)state->RGBFormat, pvidinfo->clut);
+diff --git a/od-unix/logging.cpp b/od-unix/logging.cpp
+index 53fa8b8..bce78cf 100644
+--- a/od-unix/logging.cpp
++++ b/od-unix/logging.cpp
+@@ -55,6 +55,21 @@ static bool log_line_start = true;
+ 
+ static void log_write_text(const char *text, size_t len)
+ {
++#ifdef __MINT__
++    // nobody sees stderr there
++    static bool opened;
++    if (!opened) {
++        opened = true;
++        if (!debugfile) {
++            debugfile = fopen("UAE.LOG", "w");
++            always_flush_log = 1;
++        }
++    }
++    if (debugfile) {
++        fwrite(text, 1, len, debugfile);
++    }
++    return;
++#endif
+     fwrite(text, 1, len, stderr);
+     if (debugfile) {
+         fwrite(text, 1, len, debugfile);
+diff --git a/od-unix/machdep/maccess.h b/od-unix/machdep/maccess.h
+index 1a96094..f9374b1 100644
+--- a/od-unix/machdep/maccess.h
++++ b/od-unix/machdep/maccess.h
+@@ -18,6 +18,11 @@ static inline uae_u64 uae_bswap64(uae_u64 v)
+     return __builtin_bswap64(v);
+ }
+ 
++#ifdef WORDS_BIGENDIAN
++// the host has the Amiga's byte order, and a 68020 or better reads words and longs at odd addresses, too
++#define UAE_GUEST_ORDER_IS_HOST 1
++#endif
++
+ static inline uae_u8 do_get_mem_byte(uae_u8 *a)
+ {
+     return *a;
+@@ -25,6 +30,9 @@ static inline uae_u8 do_get_mem_byte(uae_u8 *a)
+ 
+ static inline uae_u16 do_get_mem_word(uae_u16 *a)
+ {
++#ifdef UAE_GUEST_ORDER_IS_HOST
++    return *a;
++#endif
+     uae_u16 v;
+     __builtin_memcpy(&v, a, sizeof(v));
+     return uae_bswap16(v);
+@@ -32,6 +40,9 @@ static inline uae_u16 do_get_mem_word(uae_u16 *a)
+ 
+ static inline uae_u32 do_get_mem_long(uae_u32 *a)
+ {
++#ifdef UAE_GUEST_ORDER_IS_HOST
++    return *a;
++#endif
+     uae_u32 v;
+     __builtin_memcpy(&v, a, sizeof(v));
+     return uae_bswap32(v);
+@@ -39,6 +50,9 @@ static inline uae_u32 do_get_mem_long(uae_u32 *a)
+ 
+ static inline uae_u64 do_get_mem_quad(uae_u64 *a)
+ {
++#ifdef UAE_GUEST_ORDER_IS_HOST
++    return *a;
++#endif
+     uae_u64 v;
+     __builtin_memcpy(&v, a, sizeof(v));
+     return uae_bswap64(v);
+@@ -51,18 +65,30 @@ static inline void do_put_mem_byte(uae_u8 *a, uae_u8 v)
+ 
+ static inline void do_put_mem_word(uae_u16 *a, uae_u16 v)
+ {
++#ifdef UAE_GUEST_ORDER_IS_HOST
++    *a = v;
++    return;
++#endif
+     v = uae_bswap16(v);
+     __builtin_memcpy(a, &v, sizeof(v));
+ }
+ 
+ static inline void do_put_mem_long(uae_u32 *a, uae_u32 v)
+ {
++#ifdef UAE_GUEST_ORDER_IS_HOST
++    *a = v;
++    return;
++#endif
+     v = uae_bswap32(v);
+     __builtin_memcpy(a, &v, sizeof(v));
+ }
+ 
+ static inline void do_put_mem_quad(uae_u64 *a, uae_u64 v)
+ {
++#ifdef UAE_GUEST_ORDER_IS_HOST
++    *a = v;
++    return;
++#endif
+     v = uae_bswap64(v);
+     __builtin_memcpy(a, &v, sizeof(v));
+ }
 diff --git a/od-unix/serial.cpp b/od-unix/serial.cpp
 index 209b1b8..9da7a04 100644
 --- a/od-unix/serial.cpp

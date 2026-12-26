@@ -4,6 +4,7 @@
 #include "sysdeps.h"
 #ifndef __MINT__
 #include "video.h"
+#include "view.h"
 #include <stdlib.h>
 
 static int shown, wanted;
@@ -27,14 +28,19 @@ bool unix_video_get_frame_area(int *w, int *h) { *w = last.width; *h = last.heig
 
 void unix_video_present(const struct unix_video_frame *f)
 {
+    static struct view v;
     last = *f;
+    if (view_update(&v, f->width, f->height))
+    {
+        fprintf(stderr, "view at picture %d: %d x %d at %d, %d\n", shown, v.w, v.h, v.x, v.y);
+    }
     if (++shown == wanted && getenv("UAE_PPM"))
     {
         FILE *o = fopen(getenv("UAE_PPM"), "wb");
-        fprintf(o, "P6 %d %d 255\n", f->width, f->height);
-        for (int y = 0; y < f->height; y++)
+        fprintf(o, "P6 %d %d 255\n", v.w, v.h);
+        for (int y = v.y; y < v.y + v.h; y++)
         {
-            for (int x = 0; x < f->width; x++)
+            for (int x = v.x; x < v.x + v.w; x++)
             {
                 uae_u32 c = ((const uae_u32 *)(f->pixels + y * f->rowbytes))[x];
                 fputc(c >> 16 & 255, o);

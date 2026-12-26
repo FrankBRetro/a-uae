@@ -18,10 +18,12 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include "view.h"
 
 static short our_vdi, window = -1, planes, app = -1, desk_x, desk_y, desk_w, desk_h;
 static short in_x, in_y, in_w, in_h;            /* the inside of the window */
 static bool quit, front, sprint;
+static struct view view;                        /* what part of it */
 static struct unix_video_frame last;            /* what is shown: its memory stays where it is */
 static uae_u8 *room;                            /* one picture in the screen's own form */
 static size_t room_size;
@@ -299,8 +301,8 @@ static void draw(short ax, short ay, short aw, short ah, bool all)              
     }
     there = last.pixels && as_screen(&from);
     memset(&screen, 0, sizeof screen);
-    left = in_x + (in_w - last.width) / 2;      /* less than in_x if the picture is too big: then its middle is shown */
-    top = in_y + (in_h - last.height) / 2;
+    left = in_x + (in_w - view.w) / 2;          /* less than in_x if the picture is too big: then its middle is shown */
+    top = in_y + (in_h - view.h) / 2;
     wind_update(BEG_UPDATE);
     v_hide_c(our_vdi);
     wind_get(window, WF_FIRSTXYWH, &x, &y, &w, &h);
@@ -326,14 +328,14 @@ static void draw(short ax, short ay, short aw, short ah, bool all)              
             }
             p[4] = x1 > left ? x1 : left;
             p[5] = y1 > top ? y1 : top;
-            p[6] = (x2 < left + last.width ? x2 : left + last.width) - 1;
-            p[7] = (y2 < top + last.height ? y2 : top + last.height) - 1;
+            p[6] = (x2 < left + view.w ? x2 : left + view.w) - 1;
+            p[7] = (y2 < top + view.h ? y2 : top + view.h) - 1;
             if (there && p[4] <= p[6] && p[5] <= p[7])
             {
-                p[0] = p[4] - left;
-                p[1] = p[5] - top;
-                p[2] = p[6] - left;
-                p[3] = p[7] - top;
+                p[0] = p[4] - left + view.x;
+                p[1] = p[5] - top + view.y;
+                p[2] = p[6] - left + view.x;
+                p[3] = p[7] - top + view.y;
                 vro_cpyfm(our_vdi, S_ONLY, p, &from, &screen);
             }
         }
@@ -363,6 +365,8 @@ bool unix_video_init(int width, int height, int)
     {
         return true;
     }
+    width = width > VIEW_WIDTH ? VIEW_WIDTH : width;            /* the borders are not shown: view.cpp */
+    height = height > VIEW_HEIGHT ? VIEW_HEIGHT : height;
     app = appl_init();
     if (app < 0)
     {
@@ -537,10 +541,33 @@ bool unix_video_get_frame_area(int *width, int *height)
     return last.pixels != NULL;
 }
 
+/* the window gets the size of the view, and stays on the screen */
+static void fit(void)
+{
+    short x, y, w, h;
+    wind_calc(WC_BORDER, NAME | CLOSER | MOVER, in_x, in_y, view.w, view.h, &x, &y, &w, &h);
+    w = w > desk_w ? desk_w : w;
+    h = h > desk_h ? desk_h : h;
+    x = x + w > desk_x + desk_w ? desk_x + desk_w - w : x;
+    y = y + h > desk_y + desk_h ? desk_y + desk_h - h : y;
+    x = x < desk_x ? desk_x : x;
+    y = y < desk_y ? desk_y : y;
+    wind_set(window, WF_CURRXYWH, x, y, w, h);
+    inside();
+}
+
 void unix_video_present(const struct unix_video_frame *frame)
 {
     bool other = frame->width != last.width || frame->height != last.height;
     last = *frame;
+    if (view_update(&view, last.width, last.height))
+    {
+        other = true;
+        if (window >= 0 && (view.w != in_w || view.h != in_h))
+        {
+            fit();
+        }
+    }
     draw(in_x, in_y, in_w, in_h, other);
 }
 
