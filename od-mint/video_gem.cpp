@@ -384,6 +384,7 @@ bool unix_video_init(int width, int height, int)
     {
         return false;
     }
+    shel_write(9, 1, 1, NULL, NULL);            /* AP_TERM is understood */
     sprint = Getcookie(0x53707254L, &value) == C_FOUND;         /* SprT */
     our_vdi = graf_handle(&d, &d, &d, &d);
     for (i = 0; i < 10; i++)
@@ -442,6 +443,11 @@ void unix_video_shutdown(void)
     unhook();
     if (window >= 0)
     {
+        if (pointer_hidden)
+        {
+            graf_mouse(M_ON, NULL);
+            pointer_hidden = false;
+        }
         wind_close(window);
         wind_delete(window);
         window = -1;
@@ -502,10 +508,13 @@ static void mouse(void)
     mouse_known = here;
 }
 
+void sound_look(void);                          /* sound_falcon.cpp */
+
 int unix_video_poll(bool *quit_requested)
 {
     short msg[8], d, top, n;
     int got = 0;
+    sound_look();
     if (window < 0)
     {
         return 0;

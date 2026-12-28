@@ -23,6 +23,9 @@ In the window
   Without Kickstart files the free AROS ROM inside can be used: take the line "; amiga kick=" out.
 
 Hard disks: the line "; amiga drive=" names a folder or an .HDF file.
+If it is too slow or the sound breaks up: Settings has Pictures (every 2nd, 3rd or 4th is shown; gfx_framerate) and Sound
+(49, 25 or 16 kHz, or none; sound_frequency, sound_output). Demos that work the chips hard may be slower than an Amiga.
+
 Graphics card: a box in Settings (gfxcard_size=16, gfxcard_type=ZorroIII). It needs a 68020 or better and Picasso96 on the
   Amiga's hard disk, with its monitor "uaegfx"; then ScreenMode offers modes of up to 1280 x 1024 with 8 to 32 bits. If the
   Amiga's screen is bigger than the Atari's, it moves with the pointer.

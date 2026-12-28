@@ -80,8 +80,8 @@ class Tests(unittest.TestCase):
 
     def test_settings(self):
         self.setup(); os.mkdir(os.path.join(self.d, 'HD'))
-        self.run_('idle\nclicktext Games\nkey ^N\nidle\nkey Esc\ntype My Amiga\nclicktext Sound\nclicktext Fast disk\nclicktext Graphics card\nshot c.ppm\nkey Return\nidle\nexpect My Amiga\nkey ^Q\n')
-        t = self.get('AMIGA1.UAE'); self.assertIn('amiga name=My Amiga', t); self.assertIn('sound_output=none', t); self.assertIn('floppy_speed=800', t); self.assertIn('joyport1=kbd1', t); self.assertIn('cpu_compatible=true', t); self.assertIn('gfxcard_size=16\ngfxcard_type=ZorroIII\n', t)
+        self.run_('idle\nclicktext Games\nkey ^N\nidle\nkey Esc\ntype My Amiga\nclicktext 49 kHz\nidle\nclicktext 25 kHz\nidle\nclicktext All, 50\nidle\nclicktext Every second\nidle\nclicktext Fast disk\nclicktext Graphics card\nshot c.ppm\nkey Return\nidle\nexpect My Amiga\nkey ^Q\n')
+        t = self.get('AMIGA1.UAE'); self.assertIn('amiga name=My Amiga', t); self.assertIn('sound_output=exact', t); self.assertIn('sound_frequency=24585', t); self.assertIn('gfx_framerate=2', t); self.assertIn('floppy_speed=800', t); self.assertIn('joyport1=kbd1', t); self.assertIn('cpu_compatible=true', t); self.assertIn('gfxcard_size=16\ngfxcard_type=ZorroIII\n', t)
         self.put('AMIGA1.UAE', t + '; amiga drive=HD\n'); self.run_('', 'C:\\AMIGA1.UAE'); self.assertEqual(self.run_cfg()['filesystem2'], 'rw,DH0:Harddisk:/dev/c/HD,0')
 
     def test_twice(self):                       # a second double click does nothing while the first Amiga is coming; one that runs is asked about

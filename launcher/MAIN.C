@@ -237,6 +237,7 @@ void m_disk(FORM *f, CONTROL *c)
 
 static const char *const exacts[3][2] = { { "false", "false" }, { "true", "false" }, { "true", "true" } };
 static const char *const fasts[5] = { "0", "1", "2", "4", "8" };
+static const char *const sounds[4] = { "49170", "16390", "24585", "49170" };     /* what the Falcon has */
 
 static void settings(int n)
 {
@@ -262,7 +263,10 @@ static void settings(int n)
     {
     }
     ctl_set(&edit_fast, i);
-    ctl_set(&edit_sound, strcmp(get(t, "sound_output", v, sizeof v), "none") != 0);
+    i = atoi(get(t, "sound_frequency", v, sizeof v));
+    ctl_set(&edit_sound, !strcmp(get(t, "sound_output", v, sizeof v), "none") ? 0 : i && i < 20000 ? 1 : i && i < 36000 ? 2 : 3);
+    i = atoi(get(t, "gfx_framerate", v, sizeof v));
+    ctl_set(&edit_frames, i < 2 ? 0 : i > 4 ? 3 : i - 1);
     ctl_set(&edit_card, atoi(get(t, "gfxcard_size", v, sizeof v)) > 0);
     ctl_set(&edit_quick, atoi(get(t, "floppy_speed", v, sizeof v)) > 100);
     free(t);
@@ -301,6 +305,9 @@ void on_edit_ok(FORM *f, CONTROL *c)
     t = t ? put(t, "cycle_exact", exacts[ctl_value(&edit_exact)][1]) : NULL;
     t = t ? put(t, "fastmem_size", fasts[ctl_value(&edit_fast)]) : NULL;
     t = t ? put(t, "sound_output", ctl_value(&edit_sound) ? "exact" : "none") : NULL;
+    t = t ? put(t, "sound_frequency", sounds[ctl_value(&edit_sound)]) : NULL;
+    sprintf(b, "%d", ctl_value(&edit_frames) + 1);
+    t = t ? put(t, "gfx_framerate", ctl_value(&edit_frames) ? b : NULL) : NULL;
     t = t ? put(t, "gfxcard_size", ctl_value(&edit_card) ? "16" : NULL) : NULL;
     t = t ? put(t, "gfxcard_type", ctl_value(&edit_card) ? "ZorroIII" : NULL) : NULL;
     t = t ? put(t, "floppy_speed", ctl_value(&edit_quick) ? "800" : "100") : NULL;
