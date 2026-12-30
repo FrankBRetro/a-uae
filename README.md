@@ -13,4 +13,8 @@ How to use it is in `README.TXT`.
 | `launcher/` | `AMIGA.PRG` |
 | `configs/` | Workbench 1.3, 2.04, 3.1 and games |
 
+The emulator is the work of Toni Wilen (WinUAE), Bernd Schmidt (UAE) and many others; only the port is ours. It is a
+separate project that they did not make or approve: please report problems at
+https://github.com/FrankBRetro/a-uae/issues and not to them. The port was written with an AI model, Anthropic's Claude, directed and tested by Francis C Bullen.
+
 GPL version 2 or later. No Kickstart, Workbench or game is in here, and `.gitignore` keeps them out.
