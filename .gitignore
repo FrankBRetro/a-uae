@@ -25,3 +25,4 @@ EXPORTS.H
 *.INF
 RUN*.CFG
 __pycache__/
+fat/

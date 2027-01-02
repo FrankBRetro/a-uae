@@ -2,6 +2,7 @@
 #
 #   make                the program for a 68030 with a 68882, with m68k-atari-mint-g++
 #   make HOST=1         the same for this machine, to test
+#   make NATIVE=1 fat   fat/UAE.TTP: both in one file; the launcher starts the right one by itself
 #   make NATIVE=1       UAE64.TTP: a program for the processor of this computer, for SpriNTtoMac (its folder native/, see NATIVE there)
 CROSS   ?= m68k-atari-mint-
 W        = winuae
@@ -45,6 +46,12 @@ endif
 ifdef NATIVE
 $(OUT): $(OBJS)
 	CXX="$(CXX)" LINKXX=1 sh $(NV)/ncc.sh $@ $(OBJS)
+# make NATIVE=1 fat: one file for both processors, out of OLD, the program for the 68030
+OLD     ?= UAE.TTP
+fat: $(OBJS)
+	mkdir -p fat
+	CXX="$(CXX)" LINKXX=1 sh $(NV)/ncc.sh -6 $(OLD) fat/UAE.TTP $(OBJS)
+.PHONY: fat
 else
 $(OUT): $(OBJS)
 	$(CXX) $(CPUFLAGS) -o $@ $^ $(LIBS)
