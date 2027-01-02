@@ -55,6 +55,14 @@ $(OBJ)/%.o: %.c
 $(OBJ)/%.o: %.cpp $(wildcard od-mint/*.h)
 	@mkdir -p $(dir $@)
 	$(CXX) $(FLAGS) -c -o $@ $<
+ifdef NATIVE
+# These do not use WinUAE's own headers first, and the Mac's C++ library has functions with the names of their variables (std::sample)
+PLAIN    = archivers/mp2/kjmp2 aros.rom hrtmon.rom kbmcu/8048/co8048 kbmcu/m6805/m68_ops kbmcu/m6805/m68emu mos6502 softfloat/softfloat softfloat/softfloat_fpsp tinyxml2
+$(patsubst %,$(OBJ)/$(W)/%.o,$(PLAIN)): DEFS := $(subst -include od-mint/sysconfig.h,,$(DEFS))
+ifneq ($(findstring clang,$(shell $(CXX) --version 2>/dev/null)),)
+CPUFLAGS += -Wno-c++11-narrowing
+endif
+endif
 # what MiNTLib and the compiler lack for WinUAE's files for Unix
 $(OBJ)/$(W)/od-unix/%.o: FLAGS += -include od-mint/compat/posix.h
 $(filter $(OBJ)/$(W)/od-unix/%,$(OBJS)): od-mint/compat/posix.h
