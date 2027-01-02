@@ -18,7 +18,12 @@ void *uae_vm_alloc(size_t size, int, int)
 #ifdef __MINT__
     return calloc(1, size);
 #else                                           /* fpp_native.cpp writes machine code for an Intel's FPU into it */
-    void *p = mmap(NULL, size, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#if defined(__x86_64__) || defined(__i386__)
+    enum { ALLOWED = PROT_READ | PROT_WRITE | PROT_EXEC };
+#else
+    enum { ALLOWED = PROT_READ | PROT_WRITE };
+#endif
+    void *p = mmap(NULL, size, ALLOWED, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     return p == MAP_FAILED ? NULL : p;
 #endif
 }

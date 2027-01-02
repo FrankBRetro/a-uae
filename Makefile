@@ -2,9 +2,18 @@
 #
 #   make                the program for a 68030 with a 68882, with m68k-atari-mint-g++
 #   make HOST=1         the same for this machine, to test
+#   make NATIVE=1       UAE64.TTP: a program for the processor of this computer, for SpriNTtoMac (its folder native/, see NATIVE there)
 CROSS   ?= m68k-atari-mint-
 W        = winuae
-ifdef HOST
+ifdef NATIVE
+CXX      = c++
+CROSS    =
+NV      ?= $(firstword $(wildcard ../SpriNTtoMac/native ../../SpriNTtoMac/native))
+OBJ      = obj-$(shell uname -sm | tr ' ' -)
+OUT      = UAE64.TTP
+CPUFLAGS = -DUAE_NATIVE=1 -I$(NV)/include
+HOST     = 1
+else ifdef HOST
 CXX      = g++
 OBJ      = obj-host
 OUT      = uae-host
@@ -22,7 +31,10 @@ CORE     = $(shell cat sources.txt)
 SRC      = $(addprefix $(W)/,$(CORE)) $(wildcard od-mint/*.cpp)
 ZLIB     = $(addprefix zlib/,adler32.c compress.c crc32.c deflate.c gzclose.c gzlib.c gzread.c gzwrite.c inffast.c inflate.c inftrees.c trees.c uncompr.c zutil.c infback.c)
 OBJS     = $(patsubst %.cpp,$(OBJ)/%.o,$(SRC))
-ifdef HOST
+ifdef NATIVE
+OBJS    += $(patsubst %.c,$(OBJ)/%.o,$(ZLIB))
+INCS    += -Izlib
+else ifdef HOST
 LIBS     = -lz -lm
 else
 OBJS    += $(patsubst %.c,$(OBJ)/%.o,$(ZLIB))
@@ -30,8 +42,13 @@ INCS    += -Izlib
 LIBS     = -lgem -lm
 endif
 
+ifdef NATIVE
+$(OUT): $(OBJS)
+	CXX="$(CXX)" LINKXX=1 sh $(NV)/ncc.sh $@ $(OBJS)
+else
 $(OUT): $(OBJS)
 	$(CXX) $(CPUFLAGS) -o $@ $^ $(LIBS)
+endif
 $(OBJ)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CROSS)gcc -O2 $(CPUFLAGS) -Izlib -DHAVE_UNISTD_H -c -o $@ $<
@@ -42,9 +59,9 @@ $(OBJ)/%.o: %.cpp $(wildcard od-mint/*.h)
 $(OBJ)/$(W)/od-unix/%.o: FLAGS += -include od-mint/compat/posix.h
 $(filter $(OBJ)/$(W)/od-unix/%,$(OBJS)): od-mint/compat/posix.h
 # the sound of WinUAE's Unix version, with our own few calls in the place of SDL's
-ifndef HOST
+ifneq ($(NATIVE)$(HOST),1)
 $(OBJ)/$(W)/od-unix/sound.o $(OBJ)/od-mint/sound_falcon.o: FLAGS += -DUAE_UNIX_WITH_SDL3=1 -Iod-mint/sdl
 endif
 clean:
-	rm -rf obj obj-host UAE.TTP uae-host
+	rm -rf obj obj-host obj-Linux-* obj-Darwin-* UAE.TTP uae-host UAE64.TTP
 .PHONY: clean

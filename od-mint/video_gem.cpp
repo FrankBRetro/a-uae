@@ -9,12 +9,14 @@
 #include "inputdevice.h"
 #include "video.h"
 #include "input.h"
-#ifdef __MINT__
+#if defined(__MINT__) || defined(UAE_NATIVE)       /* UAE_NATIVE: a 64-bit program for SpriNTtoMac */
 #include <gem.h>
 #include <mint/osbind.h>
 #include <mint/mintbind.h>
 #include <mint/cookie.h>
+#ifdef __MINT__
 #include <mint/sysvars.h>
+#endif
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +37,16 @@ static bool mouse_known, pointer_hidden;
 
 /* ---- keyboard ---- */
 
+#ifdef UAE_NATIVE                               /* SpriNTtoMac tells these programs when a key is let go */
+static int next_key(void)
+{
+    return nv_key();
+}
+
+static void unhook(void)
+{
+}
+#else
 extern "C"
 {
 extern volatile uae_u8 uae_keys[256];
@@ -100,6 +112,19 @@ static void unhook(void)
     }
 }
 
+static int next_key(void)
+{
+    int c;
+    if (key_out == uae_key_in)
+    {
+        return -1;
+    }
+    c = uae_keys[key_out];
+    key_out = (key_out + 1) & 255;
+    return c;
+}
+#endif
+
 static void at_signal(int)
 {
     unhook();
@@ -137,11 +162,9 @@ static void key(int code, bool down)
 
 static int keys(void)
 {
-    int n = 0;
-    while (key_out != uae_key_in)
+    int n = 0, c;
+    while ((c = next_key()) >= 0)
     {
-        int c = uae_keys[key_out];
-        key_out = (key_out + 1) & 255;
         if (c >= 0xf6)                          /* a report of the mouse or the clock, not a key */
         {
             continue;
@@ -155,11 +178,20 @@ static int keys(void)
     return n;
 }
 
+static int stick(void)
+{
+#ifdef UAE_NATIVE
+    return nv_stick();
+#else
+    return (int)(trap_1_w(0x1f7) & 255);
+#endif
+}
+
 static void joystick(void)
 {
     static int was;
     static const uae_u8 code[8] = { KP_8, KP_2, KP_4, KP_6, 0, 0, 0, KP_0 };
-    int now = sprint && front ? (int)(trap_1_w(0x1f7) & 255) : 0, i;
+    int now = sprint && front ? stick() : 0, i;
     if (now > 255 || now < 0)
     {
         now = 0;
@@ -207,14 +239,33 @@ static void colours(void)                       /* for screens with a palette */
     }
 }
 
+/* memory that the VDI can see */
+#ifdef UAE_NATIVE
+#define get(n) Malloc((long)(n))
+static void give(void *p)
+{
+    if (p)
+    {
+        Mfree(p);
+    }
+}
+#define DOT(c) nv_rgb((c) >> 16 & 255, (c) >> 8 & 255, (c) & 255)
+#define WORD(c) (uae_u16)(((c) >> 8 & 255) | (c) << 8)
+#else
+#define get(n) malloc(n)
+#define give(p) free(p)
+#define DOT(c) (c)
+#define WORD(c) (c)
+#endif
+
 static bool enough(size_t n)
 {
     if (n > room_size)
     {
-        free(room);
-        free(planar);
-        room = (uae_u8 *)malloc(n);
-        planar = planes <= 8 ? (uae_u8 *)malloc(n) : NULL;
+        give(room);
+        give(planar);
+        room = (uae_u8 *)get(n);
+        planar = planes <= 8 ? (uae_u8 *)get(n) : NULL;
         room_size = room && (planes > 8 || planar) ? n : 0;
     }
     return room_size >= n;
@@ -229,6 +280,7 @@ static bool as_screen(MFDB *m)
     m->fd_h = h;
     m->fd_wdwidth = words;
     m->fd_nplanes = planes;
+#ifndef UAE_NATIVE                              /* there it is another order of the bytes */
     if (planes == 32 && last.pixbytes == 4 && last.rowbytes % 64 == 0)
     {
         m->fd_w = last.rowbytes / 4;
@@ -236,6 +288,7 @@ static bool as_screen(MFDB *m)
         m->fd_addr = (void *)last.pixels;
         return true;
     }
+#endif
     if (last.pixbytes != 4 || !enough((size_t)words * 2 * planes * h))
     {
         return false;
@@ -249,7 +302,12 @@ static bool as_screen(MFDB *m)
         const uae_u32 *s = (const uae_u32 *)(last.pixels + y * last.rowbytes);
         if (planes == 32)
         {
-            memcpy(room + (size_t)y * words * 64, s, w * 4);
+            uae_u32 *d = (uae_u32 *)(room + (size_t)y * words * 64);
+            for (x = 0; x < w; x++)
+            {
+                uae_u32 c = *s++;
+                *d++ = DOT(c);
+            }
         }
         else if (planes == 16)
         {
@@ -257,7 +315,8 @@ static bool as_screen(MFDB *m)
             for (x = 0; x < w; x++)
             {
                 uae_u32 c = *s++;
-                *d++ = (c >> 8 & 0xf800) | (c >> 5 & 0x7e0) | (c >> 3 & 31);
+                uae_u16 v = (c >> 8 & 0xf800) | (c >> 5 & 0x7e0) | (c >> 3 & 31);
+                *d++ = WORD(v);
             }
         }
         else
@@ -272,7 +331,7 @@ static bool as_screen(MFDB *m)
                 {
                     if (n & 1)
                     {
-                        d[(x >> 4) + p * plane] |= 0x8000 >> (x & 15);
+                        d[(x >> 4) + p * plane] |= WORD((uae_u16)(0x8000 >> (x & 15)));
                     }
                 }
             }
@@ -430,11 +489,13 @@ bool unix_video_init(int width, int height, int)
     signal(SIGQUIT, at_signal);
     signal(SIGINT, at_signal);
     atexit(unhook);
+#ifndef UAE_NATIVE
     if (Sversion() >= 0 && !hooked)
     {
         Supexec(hook_in);
         hooked = true;
     }
+#endif
     return true;
 }
 

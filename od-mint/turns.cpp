@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #ifndef __MINT__
-#include <ucontext.h>
+#include <pthread.h>
 #endif
 
 enum { STACK = 256 * 1024, MOST = 32 };
@@ -25,7 +25,8 @@ struct flow
 #ifdef __MINT__
     void *sp;
 #else
-    ucontext_t context;
+    pthread_cond_t go;                          /* a thread each, of which one runs */
+    bool thread;
 #endif
 };
 static struct flow flows[MOST + 1];             /* 0: the program itself */
@@ -49,6 +50,14 @@ __asm__(
 enum { KEPT = 11 * 4 + 6 * 12 };                /* what is on the stack below the return address */
 #endif
 
+#ifndef __MINT__
+static pthread_mutex_t turn = PTHREAD_MUTEX_INITIALIZER;        /* whoever runs has it */
+static int n_of(const struct flow *f)
+{
+    return (int)(f - flows);
+}
+#endif
+
 static void change_to(int n)
 {
     struct flow *from = &flows[now], *to = &flows[n];
@@ -56,7 +65,16 @@ static void change_to(int n)
 #ifdef __MINT__
     uae_change_stack(&from->sp, to->sp);
 #else
-    swapcontext(&from->context, &to->context);
+    pthread_cond_signal(&to->go);
+    if (from->ended && from != &flows[0])       /* its thread is not needed any more */
+    {
+        pthread_mutex_unlock(&turn);
+        pthread_exit(NULL);
+    }
+    while (now != n_of(from))
+    {
+        pthread_cond_wait(&from->go, &turn);
+    }
 #endif
 }
 
@@ -94,6 +112,20 @@ static void body(void)
     abort();                                    /* nobody comes back here */
 }
 
+#ifndef __MINT__
+static void *thread_body(void *arg)
+{
+    struct flow *f = (struct flow *)arg;
+    pthread_mutex_lock(&turn);
+    while (now != n_of(f))
+    {
+        pthread_cond_wait(&f->go, &turn);
+    }
+    body();
+    return NULL;
+}
+#endif
+
 bool turns_wait(uae_sem_t *s)
 {
     int i;
@@ -124,6 +156,7 @@ int turns_start(uae_thread_function f, void *arg, uae_thread_id *thread)
         return 0;
     }
     g = &flows[n];
+#ifdef __MINT__
     if (!g->stack)
     {
         g->stack = (char *)malloc(STACK);
@@ -132,6 +165,7 @@ int turns_start(uae_thread_function f, void *arg, uae_thread_id *thread)
             return 0;
         }
     }
+#endif
     g->used = 1;
     g->ended = 0;
     g->waits = NULL;
@@ -146,11 +180,23 @@ int turns_start(uae_thread_function f, void *arg, uae_thread_id *thread)
         memset(g->sp, 0, KEPT);
     }
 #else
-    getcontext(&g->context);
-    g->context.uc_stack.ss_sp = g->stack;
-    g->context.uc_stack.ss_size = STACK;
-    g->context.uc_link = NULL;
-    makecontext(&g->context, body, 0);
+    {
+        static bool begun;
+        pthread_t t;
+        if (!begun)
+        {
+            begun = true;
+            pthread_cond_init(&flows[0].go, NULL);
+            pthread_mutex_lock(&turn);
+        }
+        pthread_cond_init(&g->go, NULL);
+        if (pthread_create(&t, NULL, thread_body, g))
+        {
+            g->used = 0;
+            return 0;
+        }
+        pthread_detach(t);
+    }
 #endif
     if (thread)
     {

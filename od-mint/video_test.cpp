@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Francis C Bullen. SPDX-License-Identifier: GPL-2.0-or-later */
 #include "sysconfig.h"
 #include "sysdeps.h"
-#ifndef __MINT__
+#if !defined(__MINT__) && !defined(UAE_NATIVE)
 #include "video.h"
 #include "view.h"
 #include "input.h"

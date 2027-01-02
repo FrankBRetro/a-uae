@@ -3,13 +3,16 @@
  * Copyright (c) 2026 Francis C Bullen. SPDX-License-Identifier: GPL-2.0-or-later */
 #include "sysconfig.h"
 #include "sysdeps.h"
-#ifdef __MINT__
+#if defined(__MINT__) || defined(UAE_NATIVE)       /* UAE_NATIVE: a 64-bit program for SpriNTtoMac */
 #include <SDL3/SDL.h>
 #include <mint/osbind.h>
 #include <mint/cookie.h>
 #include <mint/falcon.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef UAE_NATIVE
+#define Supexec(f) f()
+#endif
 
 enum { RING = 65536, RATE = 49170 };            /* a third of a second */
 static const struct { int freq, clock; long size; } rates[] = { { RATE, CLK50K, RING }, { RATE / 2, CLK25K, RING / 2 }, { RATE / 3, CLK16K, RING / 4 } };
@@ -43,7 +46,11 @@ static long place(void)                         /* where it plays */
 
 static long counter(void)
 {
+#ifdef UAE_NATIVE
+    return (long)hz200();
+#else
     return *(volatile long *)0x4ba;
+#endif
 }
 
 static void silence(long at, long n)
@@ -229,7 +236,15 @@ bool SDL_PutAudioStreamData(SDL_AudioStream *s, const void *data, int bytes)
     while (bytes > 0)
     {
         long n = SIZE - s->put < bytes ? SIZE - s->put : bytes;
+#ifdef UAE_NATIVE                               /* the highest byte first */
+        for (long i = 0; i + 1 < n; i += 2)
+        {
+            s->ring[s->put + i] = p[i + 1];
+            s->ring[s->put + i + 1] = p[i];
+        }
+#else
         memcpy(s->ring + s->put, p, n);
+#endif
         s->put = (s->put + n) & (SIZE - 1);
         waits += n;
         p += n;
